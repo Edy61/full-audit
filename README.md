@@ -10,7 +10,7 @@ In four measured runs on public projects it reported 106, 81, 74 and 163 finding
 
 *Der Skill prüft das ganze Projekt, nicht nur den letzten Diff. Kein konkreter Fall, kein Fund. Wer findet, prüft nicht ab. Jede Korrektur beginnt mit einem Test, der fehlschlägt.*
 
-![Summary of a measured run on a public Flask example app: 106 findings, 56 fixed, tests from 4 to 52, grade D to C](examples/run.svg)
+![Summary of a measured run on a public Flask example app: 106 findings, 56 fixed, tests from 4 to 52, grade D to C](examples/run.png)
 
 **Try it** inside Claude Code · *Ausprobieren in Claude Code:*
 
