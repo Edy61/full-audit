@@ -1,4 +1,0 @@
-{
-  "description": "Compacts the main chat during an audit, then lets the run continue.",
-  "modules": ["./compact.ts"]
-}

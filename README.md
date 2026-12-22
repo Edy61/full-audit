@@ -35,7 +35,7 @@ The last line only reports, it fixes nothing, and uses at most 3 helper agents. 
 - **Scripts count, agents think.** `scripts/ka.py` finds hot spots from git history, files without tests, files no segment covers, and tallies the run ledger.
 - **The running app.** At the end it clicks through – browser, simulator, command line or `curl`.
 - **Memory per project.** Segments, commands and known issues stay local. The second run reports nothing twice.
-- **A hard context limit.** At 150,000 tokens the run writes its ledger, compacts the chat by itself and continues; it never stops to ask. This uses a hooks module (`hooks/compact.ts`, checked with Claude Code 2.1.354). Where modules are not available, the run keeps working lean until Claude Code compacts. Helper agents get a tool-call budget and small work packages.
+- **A context limit.** At 150,000 tokens the run writes its ledger and keeps working lean until Claude Code compacts. This is the edition for the plugin directory. The [edition on the main branch](https://github.com/edy61/full-audit) also has a hooks module that compacts the chat at the limit by itself. Helper agents get a tool-call budget and small work packages.
 - **Sized to the project.** Under 5,000 lines: at most 4 segments, one blind reader and one reader each, no cluster, one fix wave. A helper agent costs more than a small code base is long.
 - **Compact mode.** `compact` / `kompakt` cuts breadth and words (one reader, hot spots first, one-line findings, smaller models) but never the proof.
 
@@ -137,7 +137,6 @@ python3 ~/.claude/skills/full-audit/scripts/ka.py prepass
 
 - The skill has no server and no telemetry. Your code goes only where Claude Code already sends it.
 - `ka.py` makes no network calls. For the context limit it reads the token counts in Claude Code's own chat log on your machine; it does not store or send any of the chat.
-- The hooks module reads the size of the chat and during an audit, runs `/compact` at the limit and sends one message so the audit continues.
 - An audit runs your project's own commands (tests, linter, build) and starts the app locally.
 
 *Kein eigener Server, keine Telemetrie. Das Skript liest nur die Token-Zahlen aus dem lokalen Chat-Protokoll und sendet nichts.*
@@ -148,7 +147,6 @@ python3 ~/.claude/skills/full-audit/scripts/ka.py prepass
 SKILL.md, reference/, examples/            English skill
 de/SKILL.md, de/referenz/, de/beispiele/   German skill
 scripts/ka.py                              shared helper
-hooks/                                     automatic compaction during an audit
 .claude-plugin/                            plugin and marketplace manifest
 ~/.claude/full-audit/projects/<name>/      outside the repo: profile, known issues, run ledger
 ```
