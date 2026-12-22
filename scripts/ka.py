@@ -473,6 +473,7 @@ def selftest():
     assert TEST.search("backend/tests/test_auth.py") and TEST.search("src/a.test.ts") and not TEST.search("src/contest.ts")
     assert SKIP.search("web/node_modules/x/i.js") and not SKIP.search("src/builder.py")
     import tempfile
+    from unittest import mock
     # the deliberate failures below print problem lines; keep them out of the log so only "selftest ok" shows
     with tempfile.NamedTemporaryFile("w", suffix=".md", encoding="utf-8") as f, contextlib.redirect_stdout(io.StringIO()):
         f.write("Vorlauf: ok\nWetten: 1\n| ID | Titel | Status | Commit |\n|---|---|---|---|\n| S1-01 | a | behoben | abc |\n| S1-02 | b | bestätigt | |\n")
@@ -942,8 +943,8 @@ def selftest():
     @check("own chat in a parent folder wins over a foreign one here")
     def _():
         turn = lambda n: json.dumps({"message": {"role": "assistant", "usage": {"input_tokens": n}}}) + "\n"
-        here, old = os.getcwd(), {k: os.environ.get(k) for k in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_SESSION_ID")}
-        with tempfile.TemporaryDirectory() as d:
+        here = os.getcwd()
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": d}):  # restores the environment
             sub = os.path.join(os.path.realpath(d), "work", "game")
             os.makedirs(sub)
             for folder, name, size in ((os.path.dirname(sub), "own", 777), (sub, "foreign", 5)):
@@ -951,7 +952,6 @@ def selftest():
                 os.makedirs(log)
                 with open(os.path.join(log, name + ".jsonl"), "w") as f:
                     f.write(turn(size))
-            os.environ["CLAUDE_CONFIG_DIR"] = d
             os.chdir(sub)
             try:
                 for sid, want in (("own", "context: 777 "), ("unknown", "context: 5 "), ("", "context: 5 ")):
@@ -961,8 +961,6 @@ def selftest():
                     assert want in out.getvalue(), (sid, out.getvalue())
             finally:
                 os.chdir(here)
-                for k, v in old.items():
-                    os.environ.pop(k) if v is None else os.environ.__setitem__(k, v)
 
     @check("test names with a capital Tests")
     def _():
