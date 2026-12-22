@@ -1,0 +1,13 @@
+{
+  "name": "full-audit",
+  "description": "Full audit skill for Claude Code, English and German.",
+  "owner": {
+    "name": "full-audit contributors"
+  },
+  "plugins": [
+    {
+      "name": "full-audit",
+      "source": "./"
+    }
+  ]
+}

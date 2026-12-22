@@ -1,0 +1,4 @@
+# Project memory lives in ~/.claude/, never here. Safety net for old installs.
+projekte/
+projects/
+.DS_Store
