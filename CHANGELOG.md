@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 – 2026-12-22
+
+- Hooks module: a failed final ledger call no longer counts as a running audit. Before, it could compact a chat in which no audit was running.
+
 ## 1.0.0 – 2026-12-22
 
 First public version.

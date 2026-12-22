@@ -5,7 +5,7 @@ import { type Engine, expect, mock, test } from 'claude-code/testing'
 function engine(on: On, tokens: number, isRefused = false) {
   const seen = { tokens, compacted: 0, prompts: [] as string[], clock: mock.clock(on) }
   on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: seen.tokens, window: 1_000_000 }, rateLimits: [], cost: { usd: 0 } } }))
-  on('tool.call', () => ({ result: {} }))
+  on('tool.call', (_, e) => ({ result: {}, isError: e.tool === 'Bash' && e.command.endsWith('; false') }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('ui.log', () => ({ value: undefined }))
@@ -91,6 +91,17 @@ test('over the limit: one note, compaction after the turn, the run continues', a
   seen.tokens = 164_000
   expect((await run($, 'ls')).context).toBeUndefined()
   seen.tokens = 165_000
+  expect((await run($, 'ls')).context?.length).toBe(1)
+})
+
+test('a failed final ledger does not switch the audit on, and leaves a running one on', async ($, on) => {
+  const seen = engine(on, 160_000)
+  expect((await run($, `${LEDGER} final; false`)).context).toBeUndefined()
+  expect((await run($, 'ls')).context).toBeUndefined()
+  seen.tokens = 50_000
+  await run($, LEDGER)
+  await run($, `${LEDGER} final; false`)
+  seen.tokens = 160_000
   expect((await run($, 'ls')).context?.length).toBe(1)
 })
 

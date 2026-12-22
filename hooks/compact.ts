@@ -36,8 +36,10 @@ export const register: Register = on => {
     const ran = await next(e)
     if (e.agentId !== undefined || ran.deny !== undefined) return ran
     if (e.tool === 'Bash') {
-      if (FINISHED.test(e.command) && !ran.isError) isAudit = isDue = false
-      else if (AUDIT.test(e.command)) isAudit = true
+      if (FINISHED.test(e.command)) {
+        // Failed: findings are open or another command in the line failed. That starts no audit and ends none.
+        if (!ran.isError) isAudit = isDue = false
+      } else if (AUDIT.test(e.command)) isAudit = true
     }
     if (!isAudit || isDue || failures >= MAX_FAILURES) return ran
     const { tokens } = (await $.session.usage()).context
