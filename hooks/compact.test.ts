@@ -189,12 +189,14 @@ test('the word final in another command ends nothing', async ($, on) => {
   expect((await run($, 'ls')).context?.length).toBe(1)
 })
 
-test('text about the script is no audit', async ($, on) => {
+test('text about the script or a prepass alone is no audit', async ($, on) => {
   engine(on, 160_000)
   for (const command of [
     'grep -rn "ka.py ledger" README.md',
     'grep -rn "python3 ka.py ledger" README.md',
-    "rg 'ka.py prepass' .",
+    "rg 'ka.py ledger' .",
+    'python3 /x/ka.py prepass', // a look at the hot spots, no run yet
+    'python3 /x/ka.py vorlauf',
     'git commit -m "ka.py ledger counts"',
     'echo ka.py ledger',
     "ls # don't run ka.py ledger yet",
@@ -205,14 +207,14 @@ test('text about the script is no audit', async ($, on) => {
 
 for (const command of [
   'cd /x && python3 "/my dir/ka.py" ledger "run 1.md"',
-  'S=/x/scripts; nice -n 10 python3.12 -B "$S"/ka.py prepass | head',
-  'S="/x/scripts/ka.py"\npython3 $S vorlauf 2>&1 | tail',
+  'S=/x/scripts; nice -n 10 python3.12 -B "$S"/ka.py ledger run.md | head',
+  'S="/x/scripts/ka.py"\npython3 $S laufbuch lauf.md 2>&1 | tail',
   './scripts/ka.py laufbuch lauf.md',
   'OUT=$(/usr/bin/python3 /my\\ dir/ka.py ledger run.md)',
   'python3 /x/ka.py ledger a.md final; python3 /x/ka.py ledger b.md; false',
   'S="/x"; K="$S"/ka.py; python3 "$K" ledger run.md',
   'K="$(dirname "$(pwd)")"/ka.py; python3 "$K" ledger run.md',
-  '/usr/bin/env python3 /x/ka.py prepass',
+  '/usr/bin/env python3 /x/ka.py ledger run.md',
   'python3 -X utf8 /x/ka.py ledger run.md',
   'uv run python3 /x/ka.py ledger run.md',
   'nohup "/usr/bin/python3" /x/ka.py ledger run.md > out.txt &',

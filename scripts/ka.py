@@ -54,7 +54,7 @@ MARKERS = r"TODO|FIXME|HACK|XXX|shortcut:"
 # POSIX classes, not \b: git grep -E on macOS does not know \b and would find nothing
 _B = r"(^|[^[:alnum:]_])"
 DISABLED = (
-    r"@pytest\.mark\.(skip|xfail)|@unittest\.skip|pytest\.skip\(|" + _B + r"(it|describe|test)\.(only|skip)(\.each)?[(`]|" + _B + r"(x(it|describe)|fdescribe)\(|t\.Skip(f|Now)?\(|self\.skipTest\(|#\[ignore[] =]"
+    r"pytest\.mark\.(skip|xfail)|@unittest\.skip|pytest\.skip\(|" + _B + r"(it|describe|test)\.(only|skip|skipIf|fixme)(\.each)?[(`]|" + _B + r"(x(it|describe|test)|fdescribe)\(|t\.Skip(f|Now)?\(|self\.skipTest\(|#\[ignore[] =]"
     r"|@Disabled|@Ignore([^[:alnum:]_]|$)"
 )
 SEGMENT_LIMIT = 4000  # lines one reader can take in whole; larger segments get split
@@ -98,7 +98,8 @@ def env_part(path):
 def all_files(*exclude):
     """In the index, or new and not ignored; environment files included, so only for names."""
     # -z: without it git quotes non-ASCII names and they never match; check: outside a repo 0 files is a lie
-    return [f for f in git("ls-files", "-z", "--cached", "--others", "--exclude-standard", *exclude, check=True).split("\0") if f]
+    # dict: in a merge conflict git lists a file once per side
+    return [f for f in dict.fromkeys(git("ls-files", "-z", "--cached", "--others", "--exclude-standard", *exclude, check=True).split("\0")) if f]
 
 
 def listed(*exclude):
@@ -229,7 +230,7 @@ def tokens(text):
         tok = re.sub(r"^\./(?=.*/)", "", tok.strip())  # `./main.py` keeps it: the only way to name a file in the root
         tok = tok.rstrip("*") if re.search(r"/\*+$", tok) else tok  # `konto/*` = the directory
         # a space is fine inside a path (`My Docs/a.py`), not in a command (`npm test`)
-        if len(tok) >= 3 and not re.search(r"[<>|]", tok) and (" " not in tok or "/" in tok or re.search(r"\.\w+$", tok)):
+        if (len(tok) >= 3 or re.match(r"\w/$", tok)) and not re.search(r"[<>|]", tok) and (" " not in tok or "/" in tok or re.search(r"\.\w+$", tok)):
             found.append(tok)
     return found
 
@@ -486,17 +487,15 @@ def context(limit="150000", room="20000"):
         raise ValueError(f"LIMIT must be a positive number and ROOM not negative, got {limit} {room}")
     root = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "projects")
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
-    # the own chat first, in every folder: the newest file may be another chat's
-    for pattern in ([glob.escape(sid) + ".jsonl"] if sid else []) + ["*.jsonl"]:
-        folder = os.getcwd()
-        while True:  # the session may sit in a parent folder (the project is a subfolder of it)
-            base = os.path.join(root, re.sub(r"[^A-Za-z0-9]", "-", folder))
-            chats = sorted(glob.glob(os.path.join(glob.escape(base), pattern)), key=os.path.getmtime)
-            if chats or os.path.dirname(folder) == folder:
-                break
-            folder = os.path.dirname(folder)
-        if chats:
+    folder = os.getcwd()
+    # the own chat first, wherever it started: the newest file here may be another chat's
+    chats = sorted(glob.glob(os.path.join(glob.escape(root), "*", glob.escape(sid) + ".jsonl")), key=os.path.getmtime) if sid else []
+    while not chats:  # the session may sit in a parent folder (the project is a subfolder of it)
+        base = os.path.join(root, re.sub(r"[^A-Za-z0-9]", "-", folder))
+        chats = sorted(glob.glob(os.path.join(glob.escape(base), "*.jsonl")), key=os.path.getmtime)
+        if os.path.dirname(folder) == folder:
             break
+        folder = os.path.dirname(folder)
     if not chats:
         print(f"no transcript for {os.getcwd()} or a parent folder under {root} - cannot measure; update the ledger after every wave instead")
         return 2
@@ -515,7 +514,7 @@ def context(limit="150000", room="20000"):
     if floor and floor + room > limit:  # the chat cannot get below the floor; a limit next to it would fire all the time
         limit = floor + room
         print(f"limit {limit} = floor {floor} + {room} (context {where} plus working room)")
-    print(f"context: {now} tokens (limit {limit}) in {name}" + ("" if folder == os.getcwd() else f" (session folder {folder})"))
+    print(f"context: {now} tokens (limit {limit}) in {name} (session folder {os.path.basename(os.path.dirname(chats[-1]))})")
     print(f"spent: {sum(series)} input tokens in {len(series)} turns of this chat")  # each turn pays its whole context again
     if marks:
         trigger, before, i = marks[-1]
@@ -586,8 +585,9 @@ def selftest():
 
     @check("S1-02 tokens")
     def _():
-        t = tokens("| 2 | x | `src/**/*.py`, `./lib/a.py`, `My Docs/b.py`, `*.ts` |")
-        assert t == ["src/**/*.py", "lib/a.py", "My Docs/b.py", "*.ts"], t
+        t = tokens("| 2 | x | `src/**/*.py`, `./lib/a.py`, `My Docs/b.py`, `*.ts`, `R/*`, `./*`, `/*`, `x` |")
+        assert t == ["src/**/*.py", "lib/a.py", "My Docs/b.py", "*.ts", "R/"], t
+        assert matches("R/a.r", "R/") and not matches("src/bar/a.r", "R/")
         assert matches("src/a/b.py", "src/**/*.py") and matches("src/b.py", "src/**/*.py") and not matches("src/b.ts", "src/**/*.py")
         assert matches("My Docs/b.py", "My Docs/b.py") and not matches("web/a.tsx", "*.ts")
 
@@ -1048,14 +1048,15 @@ def selftest():
             assert "1  new.py" in out.split("## markers")[1].split("##")[0] and "new.py:2:it.skip(" in out, out
             assert "ignored.py" not in out and out.count("_probe_1.py") == 1, out
 
-    @check("own chat in a parent folder wins over a foreign one here")
+    @check("own chat in any folder wins over a foreign one here")
     def _():
         turn = lambda n: json.dumps({"message": {"role": "assistant", "usage": {"input_tokens": n}}}) + "\n"
         here, old, old_sid = os.getcwd(), os.environ.get("CLAUDE_CONFIG_DIR"), os.environ.get("CLAUDE_CODE_SESSION_ID")
         with tempfile.TemporaryDirectory() as d:
             sub = os.path.join(os.path.realpath(d), "work", "game")
             os.makedirs(sub)
-            for folder, name, size in ((os.path.dirname(sub), "own", 777), (sub, "foreign", 5)):
+            other = os.path.join(d, "elsewhere")  # the session started there and changed the directory
+            for folder, name, size in ((os.path.dirname(sub), "own", 777), (sub, "foreign", 5), (other, "moved", 888)):
                 log = os.path.join(d, "projects", re.sub(r"[^A-Za-z0-9]", "-", folder))
                 os.makedirs(log)
                 with open(os.path.join(log, name + ".jsonl"), "w") as f:
@@ -1063,7 +1064,7 @@ def selftest():
             os.environ["CLAUDE_CONFIG_DIR"] = d
             os.chdir(sub)
             try:
-                for sid, want in (("own", "context: 777 "), ("unknown", "context: 5 "), ("", "context: 5 ")):
+                for sid, want in (("own", "context: 777 "), ("moved", "context: 888 "), ("unknown", "context: 5 "), ("", "context: 5 ")):
                     os.environ["CLAUDE_CODE_SESSION_ID"] = sid
                     with contextlib.redirect_stdout(io.StringIO()) as out:
                         context()
@@ -1087,10 +1088,19 @@ def selftest():
             untested = out.split("## no test mentions")[1].split("##")[0]
             assert "(200 without tests)" in out and "App/Other.swift" in untested and "LoginService" not in untested, out
 
+    @check("merge conflict: a file in three stages counts once")
+    def _():
+        with repo({"a.py": "x\n"}):
+            blob = git("hash-object", "-w", "a.py").strip()
+            stages = "".join(f"100644 {blob} {n}\ta.py\n" for n in (1, 2, 3))
+            subprocess.run(["git", "update-index", "--index-info"], input=stages, text=True, check=True)
+            assert all_files() == ["a.py"], all_files()
+
     @check("disabled tests in more spellings")
     def _():
-        off = ["t.Skip(", "t.Skipf(", "t.SkipNow()", "self.skipTest(", "it.skip(", "it.skip.each([", "test.only.each`", "fdescribe(", "#[ignore]", '#[ignore = "slow"]']
-        on = ["model.fit(", "t.Skipped(", "#[ignored]", "skipTests(", "it.each(["]
+        off = ["t.Skip(", "t.Skipf(", "t.SkipNow()", "self.skipTest(", "it.skip(", "it.skip.each([", "test.only.each`", "fdescribe(", "xtest(", "test.skipIf(", "test.fixme(",
+               "pytestmark = pytest.mark.skip(", "pytestmark = [pytest.mark.skipif(", "@pytest.mark.xfail", "#[ignore]", '#[ignore = "slow"]']
+        on = ["model.fit(", "t.Skipped(", "#[ignored]", "skipTests(", "it.each([", "pytest.mark.slow", "maxtest("]
         with repo({"a.js": "\n".join(off + on) + "\n"}):
             git("add", ".")
             hit = {l.split(":", 2)[2] for l in grep(DISABLED)}

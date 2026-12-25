@@ -7,7 +7,7 @@ const LIMIT = 150_000
 const ROOM = 20_000
 const MAX_FAILURES = 2
 
-// Only what a running audit calls: `context` is also used after the final ledger.
+// Only what a running audit calls: `prepass` and `context` are also used without one.
 // The command is cut into words, so text about the script (a search, a comment, a commit message) is no audit.
 // shortcut: no real shell parser, a call inside `bash -c "…"` or a heredoc is not seen; use one if that bites
 const HEREDOC = /(?<!<)<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n(?:[^]*?\n)?[ \t]*\2(?=\n|$)/g
@@ -23,7 +23,7 @@ const QUOTES = new RegExp(`${SUBST}|${DOUBLE}|\\\\[^]|'[^']*'`, 'g')
 const INNER = new RegExp(`\\\\[^]|${SUBST}`, 'g')
 const ONLY_TEXT = /(^|\/)(echo|printf|grep|rg|git)$/
 
-// The arguments of each `ka.py prepass|ledger` call. Empty: the command runs no audit.
+// The arguments of each `ka.py ledger` call. Empty: the command runs no audit.
 function calls(command: string): string[][] {
   const found: string[][] = []
   let hasVariable = false // K=…/ka.py; python3 "$K" ledger run.md
@@ -33,7 +33,7 @@ function calls(command: string): string[][] {
       if (token.startsWith('#')) continue
       if (/^[\n;|&()]$/.test(token)) {
         const at = words.findIndex(
-          (word, i) => (word.endsWith('ka.py') || (hasVariable && word.includes('$'))) && /^(prepass|vorlauf|ledger|laufbuch)$/.test(words[i + 1] ?? ''),
+          (word, i) => (word.endsWith('ka.py') || (hasVariable && word.includes('$'))) && /^(ledger|laufbuch)$/.test(words[i + 1] ?? ''),
         )
         if (at >= 0 && !words.slice(0, at).some(word => ONLY_TEXT.test(word))) found.push(words.slice(at + 2))
         words = []
