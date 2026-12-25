@@ -11,13 +11,16 @@ Does the mechanical counting so no agent spends tokens on it. Run inside the pro
                            unknown status, no status table, malformed row, finding outside the table,
                            duplicate or empty ID,
                            fixed without commit, missing or unknown proof or severity, missing prepass/bets line.
-                           With `final` (or `schluss`) a finding still only `confirmed` fails too.
+                           With `final` (or `schluss`) a finding still only `confirmed` fails too;
+                           the last line is RUN CLOSED when nothing is left.
+  ka.py learn FOLDER       what past runs teach: reads the ledgers of all projects in FOLDER (projects / projekte), prints
+                           counts only (no project names, no titles): origins, proof, classes
   ka.py context [LIMIT [ROOM]]  context tokens of this chat and of its helper agents; exit 1 at LIMIT (default 150000)
                            or, if higher, at the context right after the last compaction plus ROOM (default 20000);
                            exit 2 when no usage is found. Bad arguments, files or no git repo: exit 2.
   ka.py selftest
 
-German aliases: vorlauf, dateien, abdeckung, laufbuch, kontext.
+German aliases: vorlauf, dateien, abdeckung, laufbuch, lernen, kontext.
 """
 import collections
 import contextlib
@@ -60,7 +63,7 @@ PENDING = {"bestätigt", "confirmed"}
 FIXED = {"behoben", "fixed"}
 KNOWN = UNRESOLVED | PENDING | FIXED | {"entscheidung", "decision", "offen", "open", "verworfen", "rejected"}
 # S/T/D/C carry a number (S3-02), B/Q/W/X do not (W-01); so Q3-2026 and T-800 are prose, not IDs; a letter marks a sibling (S3-02b)
-FINDING_ID = re.compile(r"\b(?:[STDCRF]\d+|[BQWX])-\d{1,3}[a-z]?(?![0-9a-z])")
+FINDING_ID = re.compile(r"\b(?:[STDCRF]\d+|[BQWX])-\d{1,3}[A-Za-z]?(?![0-9A-Za-z])")
 # first word a cell may start with; anything else hides an unproven finding or a typo from the counts
 CELL_WORDS = (
     ("PROOF", ("Proof", "Beleg"), {"proven", "derived", "belegt", "hergeleitet"}),
@@ -70,7 +73,11 @@ CELL_WORDS = (
 FIXED_LINE = re.compile(r"^[-* \t]*(Behoben|Fixed)\**:[*` \t]*([0-9a-f]{7,40})\b(.*)$", re.M)
 SMALL = 5000  # lines; below this every helper costs more than the code it reads
 OUT_OF_SCOPE = re.compile(r"^[-* ]*(?:Out of scope|Nicht im Umfang)\**:(.*)$", re.M)  # profile line: left out on purpose
+ENV = re.compile(r"(.*)\.env(?:rc|s|[^a-z].*)?", re.I | re.S)  # one file or folder name; may hold secrets: never listed, opened or searched
 REQUIRED_LINES = (("Vorlauf:", "Prepass:"), ("Wetten:", "Bets:"))
+LABEL = r"(?:Vorlauf|Prepass|Wetten|Bets|Nicht gelesen|Not read|Verdacht|Suspicion|Behoben|Fixed)(?:,[^:\n]*)?[*_`]*:"
+# what must follow a required label: text on its line or a list item below it, but not the next label
+CONTENT = r"[*_` \t]*(?:\n\s*(?:[-*+]|\d+[.)])[ \t]+)?[*_`]*(?!" + LABEL + r")[^*_`\s]"
 
 
 def git(*args, check=False):
@@ -78,10 +85,24 @@ def git(*args, check=False):
     return subprocess.run(["git", "-c", "core.quotepath=off", *args], capture_output=True, text=True, errors="replace", check=check).stdout
 
 
-def listed(*exclude):
-    """Files of the project: in the index, or new and not ignored."""
+def env_part(path):
+    """The path up to its first environment file or folder, or None: the one rule for what is never opened."""
+    parts = path.split("/")
+    for i, name in enumerate(parts):
+        m = ENV.fullmatch(name)
+        if m and not (m[1] and os.path.splitext(name)[1].lower() in SRC):  # my.env.ts is code
+            return "/".join(parts[:i + 1])
+    return None
+
+
+def all_files(*exclude):
+    """In the index, or new and not ignored; environment files included, so only for names."""
     # -z: without it git quotes non-ASCII names and they never match; check: outside a repo 0 files is a lie
     return [f for f in git("ls-files", "-z", "--cached", "--others", "--exclude-standard", *exclude, check=True).split("\0") if f]
+
+
+def listed(*exclude):
+    return [f for f in all_files(*exclude) if not env_part(f)]
 
 
 def project_files():
@@ -94,6 +115,8 @@ def sources():
 
 def is_source(path):
     ext = os.path.splitext(path)[1]
+    if env_part(path):
+        return False
     if ext or not path:
         return ext.lower() in SRC
     try:  # no extension: a script with a shebang (bin/tool) is code, LICENSE and Makefile are not
@@ -137,7 +160,8 @@ def changed_files(current, *log_args):
 
 def grep(pattern):
     probes = set(listed()) - set(project_files())
-    return [l for l in git("grep", "-nIE", "--untracked", pattern, "--", ".").splitlines() if l.split(":", 1)[0] not in probes]
+    hidden = [":(exclude,literal)" + p for p in sorted({env_part(f) for f in all_files()} - {None})]
+    return [l for l in git("grep", "-nIE", "--untracked", pattern, "--", ".", *hidden).splitlines() if l.split(":", 1)[0] not in probes]
 
 
 def prepass():
@@ -225,13 +249,16 @@ def matches(path, tok):
 def named(files, tok):
     """The files a name from the profile covers."""
     path = re.sub(r"^\./", "", tok)
-    if re.search(r"[*?]", path) or "/" not in tok:
-        return [f for f in files if matches(f, path)]
-    exact = [f for f in files if f == path or f.startswith(path.rstrip("/") + "/")]
-    if exact or tok != path or os.path.exists(path):  # a path that exists from the root means that place, not legacy/<path> too
-        return exact
+    if re.search(r"[*?]", path):  # `./*.py`: only the root itself
+        return [f for f in files if matches(f, path) and (tok == path or "/" not in f)]
+    if "/" in tok:
+        exact = [f for f in files if f == path or f.startswith(path.rstrip("/") + "/")]
+        if exact or tok != path or os.path.exists(path):  # a path that exists from the root means that place, not legacy/<path> too
+            return exact
     hit = [f for f in files if matches(f, path)]
-    if len({("/" + f).split("/" + path, 1)[0] for f in hit}) > 1:
+    folder = f"/{path.rstrip('/')}/"
+    # where the name was found: the parent of the folder it names, else the folder of the file
+    if len({("/" + f).split(folder, 1)[0] if folder in "/" + f else os.path.dirname("/" + f).rstrip("/") for f in hit}) > 1:
         print(f"     AMBIGUOUS `{tok}`: {len(hit)} files in different folders count as covered - name the path from the project root")
     return hit
 
@@ -257,10 +284,6 @@ def coverage(profile):
             continue
         names = tokens(row)
         hit = {f for tok in names for f in named(files, tok)}
-        for tok in names:  # a bare name covers every file of that name, wherever it lies
-            same = [f for f in files if tok in (os.path.basename(f), os.path.splitext(os.path.basename(f))[0])]
-            if len({os.path.dirname(f) for f in same}) > 1:
-                print(f"     AMBIGUOUS `{tok}`: {len(same)} files in different folders count as covered - name the path")
         covered |= hit
         lines = sum(sizes[f] for f in hit)
         read = [f for f in hit if not TEST.search(f)]
@@ -315,6 +338,10 @@ def parse_ledger(text):
     return out, bad
 
 
+def first_word(cell):
+    return ((cell or "").strip("*`_ ").split() or ["?"])[0].lower().strip("*`_.,:")  # **gemeldet** = gemeldet
+
+
 def ledger(path, mode=""):
     if mode not in ("", "final", "schluss"):
         raise ValueError(f"unknown mode {mode!r}; usage: ka.py ledger LEDGER [final|schluss]")
@@ -323,17 +350,16 @@ def ledger(path, mode=""):
     for r in rows:
         if "ID" in r:
             r["ID"] = r["ID"].strip("*`_ ")  # **S1-02** is the same ID
-    first = lambda r: (r["Status"].strip("*`_ ").split() or ["?"])[0].lower().strip("*`_.,:")  # **gemeldet** = gemeldet
     problems = []
     for word, commit, rest in FIXED_LINE.findall(text):
         for r in rows:
             if r.get("ID") in FINDING_ID.findall(rest):
-                if first(r) in PENDING | FIXED:
+                if first_word(r["Status"]) in PENDING | FIXED:
                     r["Status"], r["Commit"] = word.lower(), r.get("Commit", "").strip() or commit
                 else:  # reported: nobody re-checked it yet; decision, rejected: settled in its own row, never by a list
-                    problems.append(f"FIXED LINE names {r['ID']} but its row says {first(r)}: change the row or the line")
-    status = collections.Counter(first(r) for r in rows)
-    valid = [r for r in rows if first(r) not in ("verworfen", "rejected")]  # a rejected finding is no finding
+                    problems.append(f"FIXED LINE names {r['ID']} but its row says {first_word(r['Status'])}: change the row or the line")
+    status = collections.Counter(first_word(r["Status"]) for r in rows)
+    valid = [r for r in rows if first_word(r["Status"]) not in ("verworfen", "rejected")]  # a rejected finding is no finding
     counts = {}
     for label, columns, words in CELL_WORDS:
         counts[label] = collections.Counter()
@@ -351,11 +377,11 @@ def ledger(path, mode=""):
     if not re.search(r"^\s*\|.*\bStatus\b", text, re.M):
         problems.append("NO STATUS TABLE: the ledger needs a table with a 'Status' column")
     for r in rows:
-        if first(r) in unresolved:
+        if first_word(r["Status"]) in unresolved:
             problems.append("UNRESOLVED: " + " | ".join(list(r.values())[:4]))
-        elif first(r) not in KNOWN:
+        elif first_word(r["Status"]) not in KNOWN:
             problems.append("UNKNOWN STATUS: " + " | ".join(list(r.values())[:4]))
-        elif first(r) in FIXED and not r.get("Commit", "").strip():
+        elif first_word(r["Status"]) in FIXED and not r.get("Commit", "").strip():
             problems.append("FIXED WITHOUT COMMIT: " + " | ".join(list(r.values())[:2]))
     # findings kept as prose above the table are invisible to every count
     in_table = collections.Counter(r.get("ID", "") for r in rows)
@@ -368,10 +394,65 @@ def ledger(path, mode=""):
     if loose:
         problems.append(f"NOT IN TABLE ({len(loose)}): " + " ".join(loose))
     for names in REQUIRED_LINES:
-        if not any(n in text for n in names):
+        if not any(re.search(n + CONTENT, text) for n in names):
             problems.append("MISSING LINE: " + " / ".join(names))
-    print("\n".join(problems))
+    # hooks/compact.ts looks for RUN CLOSED: a pipe or a later command hides the exit code, not this line
+    print("\n".join(problems) or ("RUN CLOSED" if mode in ("final", "schluss") else ""))
     return 1 if problems else 0
+
+
+def learn(folder):
+    """Counts over the ledgers of all projects. Names no project and quotes no title: the output may end up in any chat."""
+    if not os.path.isdir(folder):
+        raise ValueError(f"no such folder: {folder}")
+    paths = sorted(p for name in ("run*.md", "lauf*.md") for p in glob.glob(os.path.join(glob.escape(folder), "*", name)))
+    origins, proofs, classes = (collections.defaultdict(collections.Counter) for _ in range(3))
+    projects, runs, skipped, unreadable = set(), 0, 0, 0
+    for path in paths:
+        try:
+            with open(path, encoding="utf-8") as f:
+                rows, bad = parse_ledger(f.read())
+        except (OSError, ValueError):  # one broken file must not cost the counts of all others; its path names a project
+            unreadable += 1
+            continue
+        skipped += len(bad)
+        runs += bool(rows)
+        for r in rows:
+            project = os.path.dirname(path)
+            projects.add(project)
+            status = first_word(r["Status"])
+            severity, proof = first_word(r.get("Severity", r.get("Schwere"))), first_word(r.get("Proof", r.get("Beleg")))
+            # low and open: written down, never re-checked (step B)
+            if status in UNRESOLVED or status not in KNOWN or (severity in ("low", "niedrig") and status in ("open", "offen")):
+                kind = "unchecked"
+            elif status in ("verworfen", "rejected"):
+                kind = "duplicate" if re.search(r"doppelt|duplicate", r["Status"], re.I) else "rejected"
+            else:
+                kind = "held"
+            origin = re.match(r"[A-Z]", r.get("ID", "").strip("*`_ "))
+            tables = [(origins, {"C": "D", "X": "Q"}.get(origin[0], origin[0]) if origin else "?")]  # German letters: D click, Q cross-cut
+            tables.append((proofs, proof if proof in CELL_WORDS[0][2] else "?"))  # any other text could name a project
+            for table, key in tables:
+                table[key][kind] += 1
+                table[key]["severe"] += kind == "held" and severity in ("hoch", "high", "kritisch", "critical")
+            if kind == "held":
+                name = re.split(r"[/,(;:]", r.get("Class", r.get("Klasse")) or "?")[0].strip("*`_ ").lower() or "?"
+                classes[name][project] += 1
+    print(f"runs: {runs} in {len(projects)} projects" + (f"; {skipped} malformed rows skipped" if skipped else "")
+          + (f"; {unreadable} ledgers not readable" if unreadable else ""))
+    if not runs:
+        return 0
+    words = {"B": "blind reader", "S": "segment readers", "T": "theme hunters", "Q": "cross-cut", "D": "click-through",
+             "W": "tools", "R": "second round", "F": "fix reviewer"}
+    for title, table in (("origin", origins), ("proof", proofs)):
+        print(f"\nby {title}: held up (of them high or critical) / rejected / duplicate / never checked")
+        for key, c in sorted(table.items(), key=lambda x: -x[1]["held"]):
+            print(f"  {words.get(key, key) if table is origins else key}: {c['held']} ({c['severe']}) / {c['rejected']} / {c['duplicate']} / {c['unchecked']}")
+    print("\nclasses that held up in 2 or more projects (findings, projects):")
+    common = [(len(c), sum(c.values()), name) for name, c in classes.items() if len(c) > 1 and name != "?"]
+    for n, total, name in sorted(common, reverse=True)[:15]:
+        print(f"  {name}: {total}, {n}")
+    return 0
 
 
 def usage_series(path, marks=None):
@@ -455,8 +536,10 @@ def context(limit="150000", room="20000"):
                 name = json.load(open(f[:-6] + ".meta.json")).get("description", "")
             except (OSError, ValueError, AttributeError):
                 name = os.path.basename(f)
-            big.append((sum(s), len(s), max(s), name))
-    for total, turns, peak, name in sorted(big, reverse=True)[:10]:
+            big.append((os.path.getmtime(f), sum(s), len(s), max(s), name))
+    if len(big) > 10:
+        print(f"agents over the limit in this chat: {len(big)}, the latest 10:")
+    for _, total, turns, peak, name in sorted(big, reverse=True)[:10]:
         print(f"AGENT OVER LIMIT: {name} | peak {peak} | {turns} turns | {total} input tokens in all -> give the next one less")
     if now >= limit:
         print("OVER LIMIT: update the ledger now; end the turn only if a note says automatic compaction is ready, else keep working lean (see SKILL.md, context limit)")
@@ -561,6 +644,14 @@ def selftest():
                 with contextlib.redirect_stdout(io.StringIO()) as out:
                     assert context("1", "0") == 1
                 assert "context: 5 tokens" in out.getvalue() and "chat.jsonl" in out.getvalue(), out.getvalue()
+                for i in range(12):  # the latest agent is listed, however small
+                    for ext, body in ((".jsonl", '{"message":{"role":"assistant","usage":{"input_tokens":%d}}}\n' % (99 - i)), (".meta.json", '{"description":"agent %d"}' % i)):
+                        with open(os.path.join(base, "chat", "subagents", f"n{i}{ext}"), "w") as f:
+                            f.write(body)
+                    os.utime(os.path.join(base, "chat", "subagents", f"n{i}.jsonl"), (2e9 + i, 2e9 + i))
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    context("1", "0")
+                assert "AGENT OVER LIMIT: agent 11 " in out.getvalue() and "in this chat: 13" in out.getvalue(), out.getvalue()
                 with open(os.path.join(base, "chat.jsonl"), "w") as f:
                     f.write(bad)
                 with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -648,7 +739,7 @@ def selftest():
         code, out = run(head + "| S1-01 | a | fixed | abc1234 |\n| S1-02 | b | confirmed | |\n\nFixed: def5678: S1-02\n")
         assert code == 0 and "fixed=2" in out and "behoben" not in out, out
         other = "\n| Segment | Bet | Result |\n|---|---|---|\n| 1 | x | hit |\n\n| No | What | How | Ok |\n|---|---|---|---|\n| 1 | x | y | yes |\n"
-        assert run(head + "| S1-01 | a | fixed | abc1234 |\n" + other) == (0, "findings: 1  fixed=1\n\n"), run(head + other)
+        assert run(head + "| S1-01 | a | fixed | abc1234 |\n" + other) == (0, "findings: 1  fixed=1\nRUN CLOSED\n"), run(head + other)
         code, out = run(head + "| S1-01 | a | fixed | abc1234 |\n| S1-01 | a | decision | |\n|  | c | open | |\n")
         assert code == 1 and "DUPLICATE ID: S1-01" in out and "EMPTY ID" in out, out
         with tempfile.TemporaryDirectory() as d:
@@ -688,7 +779,7 @@ def selftest():
             assert code == 1 and ("UNKNOWN STATUS" in out or "UNRESOLVED" in out), (cell, out)
         assert run(head + "|  | a | gemeldet | |\n")[0] == 1
         ok = "| S1-01 | a | offen | |\n| S1-02 | b | verworfen (doppelt) | |\n| S1-03 | c | Entscheidung | |\n| S1-04 | d | fixed | abc |\n"
-        assert run(head + ok, "schluss") == (0, "findings: 4  offen=1  verworfen=1  entscheidung=1  fixed=1\n\n"), run(head + ok, "schluss")
+        assert run(head + ok, "schluss") == (0, "findings: 4  offen=1  verworfen=1  entscheidung=1  fixed=1\nRUN CLOSED\n"), run(head + ok, "schluss")
         sev = "| ID | Schwere | Status | Commit |\n|---|---|---|---|\n| S1-01 | hoch | offen | |\n| S1-02 | hoch | verworfen (doppelt) | |\n| S1-03 | mittel | Entscheidung | |\n| S1-04 | mittel | rejected | |\n"
         assert "severity (2 without rejected): hoch=1  mittel=1\n" in run(sev, "schluss")[1], run(sev, "schluss")
         prf = "| ID | Proof | Status | Commit |\n|---|---|---|---|\n| S1-01 | test | open | |\n| S1-02 | proven | open | |\n"
@@ -920,6 +1011,22 @@ def selftest():
             os.remove("main.py")
             git("add", ".")
             assert "EMPTY" in cover("| 1 | A | `./main.py` |\n")[1]
+        with repo({"main.py": "x\n", "api/x.py": "x\n", "legacy/api/y.py": "x\n"}):
+            code, out = cover("| 1 | A | `./*.py` |\n")
+            assert code == 1 and "in no segment: 2 of 3" in out, out
+            assert "AMBIGUOUS `api`: 2 files" in cover("| 1 | A | `api` |\n")[1]
+            assert "AMBIGUOUS" not in cover("| 1 | A | `legacy` |\n")[1]
+
+    @check("environment files are never opened, searched or listed")
+    def _():
+        names = [".env", "app/.env.local", "prod.env", ".envrc", "b/.ENV", ".env-prod", ".env_local", "my.env.bak", ".envs/live/db", "[x]/.env"]
+        with repo({"a.py": "# TODO it.skip(\n", "env.py": "x\n", "my.env.ts": "x\n", **{n: "#!TODO it.skip( hushhush\n" for n in names}}):
+            for add in (False, True):  # new files, then tracked ones
+                if add:
+                    git("add", "-f", ".")
+                assert sorted(project_files()) == ["a.py", "env.py", "my.env.ts"], project_files()
+                assert len(grep("TODO")) == 1, grep("TODO")
+                assert not any(is_source(n) for n in names)
 
     @check("new files count before git add, deleted ones do not crash")
     def _():
@@ -994,6 +1101,44 @@ def selftest():
             code, out = report(head + "\n" + line + "\n", "final")
             assert code == 0 and "=2" in out, (line, out)
         assert "DUPLICATE ID: S1-01" in report(head + "| S1-01 | c | open | |\n")[1]
+        code, out = report(head.replace("S1-02", "S1-01B") + "\nFixed: abc1234: S1-01B\n", "final")  # the sibling, not S1-01
+        assert "UNRESOLVED: S1-01 " in out and "UNRESOLVED: S1-01B" not in out, out
+
+    @check("required lines need content")
+    def _():
+        for lines, missing in (("**Prepass:**\nBets:  \n", 2), ("- Prepass:\n- Bets:\n", 2), ("Prepass: ok\nBets:   Not read: a.py\n", 1),
+                               ("Prepass:\n- hot: a.py\nBets:\n\n1. S1: races\n", 0), ("**Vorlauf:** ok\n* **Wetten:**\n  - S1: Wettlauf\n", 0)):
+            with tempfile.NamedTemporaryFile("w", suffix=".md", encoding="utf-8") as f:
+                f.write(lines + "\n| ID | Status |\n|---|---|\n| S1-01 | open |\n")
+                f.flush()
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    assert ledger(f.name) == (1 if missing else 0), (lines, out.getvalue())
+            assert out.getvalue().count("MISSING LINE") == missing and "RUN CLOSED" not in out.getvalue(), (lines, out.getvalue())
+
+    @check("learn counts over projects and names none of them")
+    def _():
+        head = "| ID | Title | Class | Severity | Proof | Status |\n|---|---|---|---|---|---|\n"
+        german = "| ID | Titel | Klasse | Schwere | Beleg | Status |\n|---|---|---|---|---|---|\n"
+        with tempfile.TemporaryDirectory() as d:
+            for name, body in {
+                "secretshop/run.md": head + "| S1-01 | hushhush | race/lock | high | proven | fixed |\n| **C1-01** | x | text | low | proven | open |\n| W-01 | x | odd | high | tests/test_hushhush.py | wontfix |\n",
+                "secretshop/run-2026-01-02.md": head + "| B-01 | x | race | low | derived | rejected (wrong) |\n| B-02 | x | race | low | derived | rejected (duplicate of B-01) |\n",
+                "other/lauf.md": german + "| D1-01 | x | Race | hoch | belegt | behoben |\n| S1-02 | x | y | hoch | belegt | gemeldet |\n",
+                "empty/run.md": "no table yet\n",
+                "other/profil.md": head + "| S9-01 | x | race | high | proven | fixed |\n",
+            }.items():
+                os.makedirs(os.path.dirname(os.path.join(d, name)), exist_ok=True)
+                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                    f.write(body)
+            os.mkdir(os.path.join(d, "other", "run-secretshop.md"))
+            with open(os.path.join(d, "secretshop", "run-2.md"), "wb") as f:
+                f.write(b"\xff\xfe")
+            with contextlib.redirect_stdout(io.StringIO()) as buf:
+                assert learn(d) == 0
+        out = buf.getvalue()
+        for line in ("runs: 3 in 2 projects; 2 ledgers not readable", "segment readers: 1 (1) / 0 / 0 / 1", "click-through: 1 (1) / 0 / 0 / 1", "blind reader: 0 (0) / 1 / 1 / 0", "  race: 2, 2", "tools: 0 (0) / 0 / 0 / 1", "  ?: 0 (0) / 0 / 0 / 1"):
+            assert line in out, (line, out)
+        assert "secretshop" not in out and "hushhush" not in out and "text:" not in out and "odd:" not in out and "  y:" not in out, out
 
     failed = []
     for name, fn in checks.items():
@@ -1010,6 +1155,7 @@ COMMANDS = {
     "files": files_by_dir, "dateien": files_by_dir,
     "coverage": coverage, "abdeckung": coverage,
     "ledger": ledger, "laufbuch": ledger,
+    "learn": learn, "lernen": learn,
     "context": context, "kontext": context,
     "selftest": selftest,
 }

@@ -3,6 +3,13 @@ on: [push, pull_request]
 jobs:
   selftest:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.9", "3.x"]
     steps:
       - uses: actions/checkout@v4
-      - run: python3 scripts/ka.py selftest
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: npm install -g @anthropic-ai/claude-code
+      - run: scripts/check.sh

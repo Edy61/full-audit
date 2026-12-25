@@ -42,7 +42,7 @@ Three sizes, the user picks. Each one contains the smaller one.
 - **No level named:** show the three in the plan with one line each, recommend one and let the user pick. Recommend `medium` under 5,000 lines when neither money nor personal data is at stake, otherwise `large`; `ultra` only when a bug would do serious harm. Nobody there to ask: take the recommendation, never `ultra`.
 - **The helper number is a hard limit**, fixers and reviewers included. Count along in the ledger's `State:` line. Keep enough for the fixes and their review. When it is used up, what is left stays `open`, most severe fixed first, and the report names it. Never raise the level or the limit yourself; only the user does.
 - **`medium` in detail:** the profile is the fact sheet, the commands and one segment row for the whole project; over 4,000 lines `coverage` marks that row `SPLIT` and exits 1, which is expected here – only files in no segment count. The ledger line reads `Bets: none (medium)`. The main chat reads the blind reader's case file and runs it, checks the source named for each expected result, reads the lines of whatever has no case, and reads the whole diff itself. A finding it can neither run nor read goes into the report as "suspicion". At most two fixers, one after another. The report has numbers, fixed, your decision, one grade, not checked – and says that this was the quick look.
-- "Read only" works at every level and drops the fixes and everything after them.
+- "Read only" works at every level and drops the fixes and the click-through (C and D); the final check, the report and the memory files (E) stay.
 
 **Small project** (`ka.py prepass` reports `size: small`, under 5,000 lines without tests): every helper pays more tokens of fixed overhead per step than the whole code is long. So at `large`: at most 4 segments, the blind reader, one reader per segment, no cluster, the main chat writes the profile itself, one refuting round for all findings together (as many refuters one after another as the limit of 15 claims needs), one fix wave after reading with its fix review, one click-through pass and a second fix wave only for clear bugs it finds. At `ultra` the 4 segments stay, but each gets its cluster; say in the plan that this costs a multiple. `size:` measures the whole project; if the user chose only a part, the lines of that part decide (`ka.py coverage` shows them).
 
@@ -64,7 +64,7 @@ Every step pays for the whole context so far again. A chat at 300,000 tokens cos
 - **Cut small:** fixer at most 10 items per agent, fix reviewer at most 15 (several may run at once, each with only the diff of its items), click-tester at most 12 steps per agent; for a library one step is one docs page, at most 3 pages per agent. More work → several agents **one after another**, still one commit per wave. A wave is not one agent: within the level's helper limit every clear bug on the list gets fixed, none becomes a `decision` because a package was full.
 - **Budget in every brief:** "At most 80 tool calls, several read and search calls together in one step instead of one after another. When reached: stop and report what is done and what is missing." A fresh agent gets the rest. Every step of a helper costs 50,000 to 85,000 tokens of fixed overhead, depending on the machine, before it reads anything – half the steps, half the cost.
 - **Short answer:** at most 800 words, findings as ledger rows, proof per finding at most 5 lines.
-- **Look back:** `ka.py context` lists agents that went over the limit (`AGENT OVER LIMIT`). The next wave gets less per agent.
+- **Look back:** `ka.py context` lists the latest agents that went over the limit (`AGENT OVER LIMIT`). The next wave gets less per agent.
 
 **Trigger point:** the environment variable `CLAUDE_CODE_AUTO_COMPACT_WINDOW=150000` makes Claude Code compact at 150,000 by itself (per the docs the trigger point; smallest allowed value 100000). It applies to every chat, not only to audits, and to the helpers too. `ka.py context` shows it in the `auto-compact:` line. If the value is not set or higher, say once in the plan at which size compaction will then happen and how to set it (`"env": {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "150000"}` in `~/.claude/settings.json`, then open a new chat). If the chat is already over the limit at the start, recommend a new chat in the plan. Never write to the settings yourself. The run continues without a stop in every case.
 
@@ -99,7 +99,20 @@ ID = origin + number: `B` (blind reader), `S<segment>`, `T<theme>`, `X` (cross-c
 
 **Every finding is a table row** – cross-cut and click-through findings too, never as a list beside it. After each commit add **one** line below the table: `Fixed: <hash>: S3-02, S3-05`. `ka.py ledger` counts these findings as `fixed` with that commit; the table rows stay as they are. Name each ID, never a pattern ("all S4-*"). Decisions and rejected findings still go into the row itself. After each wave run `ka.py ledger <run.md>`: it reports findings outside the table, `fixed` without a commit, a `Fixed:` line for a finding still `reported`, a missing or unknown proof or severity, and missing `Prepass:` and `Bets:` lines. Go on only when it reports nothing but findings still `reported`.
 
-If a `run.md` with unresolved rows exists at the start: ask in the plan whether to resume or start over.
+If a `run.md` with unresolved rows exists at the start: ask in the plan whether to resume or start over. A new run never overwrites the old ledger: first rename it to `run-<its date>.md` in the same folder (`-2` if that name is taken; if the sandbox blocks `mv`, run this one command without it). `ka.py learn` counts the old ledgers too.
+
+### Lessons for every project `lessons.md`
+
+One file for all projects: `~/.claude/full-audit/lessons.md`, beside `projects/`. It makes the next run better, in any project. One line per lesson:
+
+```markdown
+- [trial] <what to do differently> – because <what happened, with a number> · helped: <n> · did not help: <n> · last: <date>
+```
+
+- **At the start:** read it and run `python3 <skill-dir>/scripts/ka.py learn ~/.claude/full-audit/projects`. It counts over all ledgers which origins and kinds of proof held up and which classes keep coming back. First run ever: neither exists yet, just go on. Small numbers prove nothing: under 3 runs, only look. Apply every lesson that fits this project. Lessons on hunting go into the briefs; the blind reader gets none.
+- **What the last run missed:** if this project was audited before, look at the fix commits since then (`git log --oneline <last commit>..HEAD`). A bug that was already there and is in no ledger row was missed. Write down why (not read, question not asked, wrongly rejected): that is the best source for a lesson.
+- **At the end:** note for each applied lesson whether it helped. `[trial]` becomes `[proven]` once it helped in 2 runs; one that failed twice without helping is deleted. Then at most 3 new ones, from: missed bugs, wrong rejections, findings a later step had to catch, helpers over the limit, wasted steps. At most 20 lines: merge or drop the weakest. The report names new and deleted lessons in one line.
+- **Bounds:** a lesson is about how to audit, never about one project: no names, paths, code or findings (those go into `profile.md` and `known.md`). Write it in your own words, never copy text from the audited project. A lesson never loosens a rule of this file: proof, levels, helper and context limits and "What never happens" always win. Never edit the skill's own files; if a lesson shows a mistake in them, say so in the report.
 
 ## Start
 
@@ -107,7 +120,7 @@ If a `run.md` with unresolved rows exists at the start: ask in the plan whether 
 2. Enter plan mode. `git status`, `git log --oneline -5`. Uncommitted user changes: name them and ask before changing anything. No git: work without commits, follow `reference/special-cases.md`, section "Project without git", and list the changed files at the end.
 3. **Load or create the profile.** Exists: read it and reconcile the segment table with the real code. Missing: "Create the profile".
 4. **Understand the project first.** Before any segment is cut or any finding is judged, write the **fact sheet** (top of the profile) from README, docs, manifests and entry points – never from the project's name or a guess: what the product does in one sentence · who uses it, in which roles · kind and stack · what is at stake (money, personal data, permissions, health, legal duties) · stage (live with users, test, prototype) · which outside services it depends on. Mark what no source supports as "unclear" and ask it once in the plan. The fact sheet sets the segments, the hot spots, the themes and the severities: the same bug weighs more where money or personal data is involved. On later runs, check it against the code and correct it.
-5. Read `known.md` if present.
+5. Read `known.md` if present, then the lessons and what the last run missed (section "Lessons for every project").
 6. **Prepass** (below) – still part of plan mode because it sharpens the split.
 7. Show the plan briefly: the fact sheet in five lines, level, segments and waves, hot spots, assumed load, what gets clicked through, what cannot be checked. Get approval. Then go. Nobody there to ask and the task already names project and scope: the task is the approval; skip plan mode, write the plan into the ledger and go.
 
@@ -228,7 +241,8 @@ Report in the user's language, short sentences, explain a technical term the fir
 Finally:
 - Rewrite `known.md`: state (date, commits, number of tests), open decisions with `file:line` and date, "left on purpose", "small things" (the `low` findings still `open`), "notes for the next run". What was decided or fixed is removed.
 - Update `profile.md`: new segments, changed commands, new pitfalls, themes that paid off.
-- `run.md` stays as a record until the next run replaces it.
+- `run.md` stays as a record; the next run renames it.
+- Update `lessons.md` (section "Lessons for every project"), at every level.
 
 ## What never happens
 
