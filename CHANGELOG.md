@@ -11,6 +11,7 @@
 - `ka.py ledger`: an empty `Prepass:` or `Bets:` line counts as missing, a list below it does not; `S3-02B` is its own finding, not `S3-02`; `final` ends with `RUN CLOSED`.
 - `ka.py context` lists the latest helpers over the limit, not the most expensive ones of the whole chat.
 - Hooks module: text about `ka.py ledger` (a search, a comment, a commit message) no longer counts as an audit, and a final ledger with open findings behind a pipe no longer ends one. A new audit gets new tries after failed compactions, and the limit goes back down after a compaction from outside.
+- `ka.py selftest` started from a git hook no longer writes into the repo of that hook.
 - `scripts/check.sh` runs every test: the self-test on each installed Python, the module tests, types, and equal length of the English and German files. CI runs it on Python 3.9 and the latest one.
 
 ## 1.0.1 – 2026-12-22
