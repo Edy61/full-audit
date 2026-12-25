@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.2 – 2026-12-25
+
+- New `ka.py diff`: all changes since the last commit, new files too, without `.env` files. Before, a new `.env` file that git does not ignore ended up in the diff the fix reviewer reads.
+- Projects without git: the search for markers and the diff leave out `.env` files, `prod.env` and folders like `.envs/`.
+- `ka.py prepass`: `list.Skip(10)` in C# is no longer listed as a disabled test.
+- `scripts/check.sh` uses the same rule for environment files as `ka.py`; `.env-prod` or `sub/.envrc` in git now stop it.
+
 ## 1.1.1 – 2026-12-25
 
 - `ka.py context` finds its own chat in every project folder. Before, after a change of directory it could measure another chat without saying so.

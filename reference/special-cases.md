@@ -31,8 +31,8 @@ An Explore agent reads and reports, changes nothing:
 
 `ka.py prepass`, `files` and `coverage` need git and exit with 2. Do not run `git init` in the user's project.
 - **Name of the memory folder:** the project folder's own name.
-- **Prepass:** list files and lines with `find` and `wc -l`, markers with `grep -rn`. There is no fix history; say so on the `Prepass:` line. Check by hand that every source file is in a segment.
-- **Before the first fix:** copy the project (without secrets and dependencies) into the temp folder. `diff -ruN -x ".env*" -x <dependency folder> <copy> <project>` replaces `git diff` for the fix reviewer (`-N` shows new and deleted files; give everything left out of the copy its own `-x`, or its content, secrets included, lands in the diff), and the copy replaces `git stash` for red-then-green.
+- **Prepass:** list files and lines with `find` and `wc -l`, markers with `grep -rn --exclude=".env*" --exclude="*.env" --exclude-dir=".env*"`. There is no fix history; say so on the `Prepass:` line. Check by hand that every source file is in a segment.
+- **Before the first fix:** copy the project (without secrets and dependencies) into the temp folder. `diff -ruN -x ".env*" -x "*.env" -x <dependency folder> <copy> <project>` replaces `git diff` for the fix reviewer (`-N` shows new and deleted files; give everything left out of the copy its own `-x`, or its content, secrets included, lands in the diff), and the copy replaces `git stash` for red-then-green.
 - **Ledger:** status `fixed` and `-` as commit in the row itself, no `Fixed:` line. `ka.py ledger` and `ka.py context` work as usual.
 
 ## Without the desktop app
@@ -42,4 +42,4 @@ If a tool is missing, use the substitute – never abort because of it:
 - no built-in browser → the Chrome extension (`mcp__claude-in-chrome__*`), otherwise click through with `curl` and tests; name it under "Not checked".
 - no `Agent` tool → work through the same briefs yourself one after another, level `compact`.
 - no `python3`, or `ka.py context` finds no transcript → continue without measuring and update the ledger after every wave.
-- no `python3` → run the commands from `scripts/ka.py` by hand (`git log`, `git grep`, `wc -l`).
+- no `python3` → run the commands from `scripts/ka.py` by hand (`git log`, `git grep`, `git diff`, `wc -l`), always without `.env` files.
