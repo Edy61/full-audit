@@ -132,7 +132,7 @@ Python 3, standard library only, read-only. Run inside the project:
 python3 ~/.claude/skills/full-audit/scripts/ka.py prepass
 ```
 
-`prepass` (hot spots) · `files` (lines per directory) · `coverage <profile>` (files no segment names, oversized segments) · `ledger <run ledger>` (counts; fails while a finding is unresolved) · `learn <projects folder>` (which steps found bugs that held up, over all past runs) · `context [LIMIT [ROOM]]` (context tokens of the chat and its agents; warns with exit 1 at 150,000, or at the chat's floor (its first turn, or the size right after the last compaction) plus 20,000 if that is higher) · `selftest`. German aliases: `vorlauf`, `dateien`, `abdeckung`, `laufbuch`, `lernen`, `kontext`. Exit codes: 0 fine, 1 the check failed, 2 wrong usage or nothing to measure.
+`prepass` (hot spots) · `files` (lines per directory) · `coverage <profile>` (files no segment names, oversized segments) · `ledger <run ledger>` (counts; fails while a finding is unresolved) · `diff` (all changes since the last commit, new files too, without `.env` files) · `learn <projects folder>` (which steps found bugs that held up, over all past runs) · `context [LIMIT [ROOM]]` (context tokens of the chat and its agents; warns with exit 1 at 150,000, or at the chat's floor (its first turn, or the size right after the last compaction) plus 20,000 if that is higher) · `selftest`. German aliases: `vorlauf`, `dateien`, `abdeckung`, `laufbuch`, `lernen`, `kontext`. Exit codes: 0 fine, 1 the check failed, 2 wrong usage or nothing to measure.
 
 ## What it reads and sends · Was er liest und sendet
 

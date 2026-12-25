@@ -31,8 +31,8 @@ Ein Explore-Agent liest und meldet, ändert nichts:
 
 `ka.py vorlauf`, `dateien` und `abdeckung` brauchen Git und enden mit 2. Im Projekt des Nutzers kein `git init` ausführen.
 - **Name des Gedächtnis-Ordners:** der Name des Projektordners.
-- **Vorlauf:** Dateien und Zeilen mit `find` und `wc -l` auflisten, Marker mit `grep -rn`. Eine Korrektur-Geschichte gibt es nicht; das in der Zeile `Vorlauf:` sagen. Von Hand prüfen, dass jede Quelldatei in einem Segment steht.
-- **Vor der ersten Korrektur:** das Projekt (ohne Geheimnisse und Abhängigkeiten) in den Temp-Ordner kopieren. `diff -ruN -x ".env*" -x <Abhängigkeits-Ordner> <kopie> <projekt>` ersetzt `git diff` für den Fix-Prüfer (`-N` zeigt neue und gelöschte Dateien; alles, was in der Kopie fehlt, bekommt ein eigenes `-x`, sonst steht sein Inhalt samt Geheimnissen im Diff), die Kopie ersetzt `git stash` für Rot-dann-Grün.
+- **Vorlauf:** Dateien und Zeilen mit `find` und `wc -l` auflisten, Marker mit `grep -rn --exclude=".env*" --exclude="*.env" --exclude-dir=".env*"`. Eine Korrektur-Geschichte gibt es nicht; das in der Zeile `Vorlauf:` sagen. Von Hand prüfen, dass jede Quelldatei in einem Segment steht.
+- **Vor der ersten Korrektur:** das Projekt (ohne Geheimnisse und Abhängigkeiten) in den Temp-Ordner kopieren. `diff -ruN -x ".env*" -x "*.env" -x <Abhängigkeits-Ordner> <kopie> <projekt>` ersetzt `git diff` für den Fix-Prüfer (`-N` zeigt neue und gelöschte Dateien; alles, was in der Kopie fehlt, bekommt ein eigenes `-x`, sonst steht sein Inhalt samt Geheimnissen im Diff), die Kopie ersetzt `git stash` für Rot-dann-Grün.
 - **Laufbuch:** Status `behoben` und `-` als Commit in der Zeile selbst, keine Zeile `Behoben:`. `ka.py laufbuch` und `ka.py kontext` gehen wie immer.
 
 ## Ohne die Desktop-App
@@ -42,4 +42,4 @@ Fehlt ein Werkzeug, gilt der Ersatz – nie deshalb abbrechen:
 - kein eingebauter Browser → Chrome-Erweiterung (`mcp__claude-in-chrome__*`), sonst Durchklicken per `curl` und Tests; im Bericht unter „Nicht geprüft“ nennen.
 - kein `Agent`-Werkzeug → dieselben Aufträge nacheinander selbst abarbeiten, Stufe `kompakt`.
 - kein `python3` oder `ka.py kontext` findet kein Protokoll → ohne Messung weiterarbeiten und das Laufbuch nach jeder Welle fortschreiben.
-- kein `python3` → die Befehle aus `scripts/ka.py` von Hand (`git log`, `git grep`, `wc -l`).
+- kein `python3` → die Befehle aus `scripts/ka.py` von Hand (`git log`, `git grep`, `git diff`, `wc -l`), immer ohne `.env`-Dateien.

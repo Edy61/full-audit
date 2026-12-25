@@ -13,6 +13,8 @@ Does the mechanical counting so no agent spends tokens on it. Run inside the pro
                            fixed without commit, missing or unknown proof or severity, missing prepass/bets line.
                            With `final` (or `schluss`) a finding still only `confirmed` fails too;
                            the last line is RUN CLOSED when nothing is left.
+  ka.py diff               everything changed since the last commit, new files too, for the fix reviewer; environment
+                           files are left out and the git index stays as it is
   ka.py learn FOLDER       what past runs teach: reads the ledgers of all projects in FOLDER (projects / projekte), prints
                            counts only (no project names, no titles): origins, proof, classes
   ka.py context [LIMIT [ROOM]]  context tokens of this chat and of its helper agents; exit 1 at LIMIT (default 150000)
@@ -31,8 +33,10 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 SRC = set(
     ".py .js .jsx .ts .tsx .mjs .cjs .vue .svelte .go .rs .java .kt .kts .swift .rb .php .cs .c .h .cc .cpp .hpp "
@@ -54,7 +58,7 @@ MARKERS = r"TODO|FIXME|HACK|XXX|shortcut:"
 # POSIX classes, not \b: git grep -E on macOS does not know \b and would find nothing
 _B = r"(^|[^[:alnum:]_])"
 DISABLED = (
-    r"pytest\.mark\.(skip|xfail)|@unittest\.skip|pytest\.skip\(|" + _B + r"(it|describe|test)\.(only|skip|skipIf|fixme)(\.each)?[(`]|" + _B + r"(x(it|describe|test)|fdescribe)\(|t\.Skip(f|Now)?\(|self\.skipTest\(|#\[ignore[] =]"
+    r"pytest\.mark\.(skip|xfail)|@unittest\.skip|pytest\.skip\(|" + _B + r"(it|describe|test)\.(only|skip|skipIf|fixme)(\.each)?[(`]|" + _B + r"(x(it|describe|test)|fdescribe)\(|" + _B + r"t\.Skip(f|Now)?\(|self\.skipTest\(|#\[ignore[] =]"
     r"|@Disabled|@Ignore([^[:alnum:]_]|$)"
 )
 SEGMENT_LIMIT = 4000  # lines one reader can take in whole; larger segments get split
@@ -163,6 +167,21 @@ def grep(pattern):
     probes = set(listed()) - set(project_files())
     hidden = [":(exclude,literal)" + p for p in sorted({env_part(f) for f in all_files()} - {None})]
     return [l for l in git("grep", "-nIE", "--untracked", pattern, "--", ".", *hidden).splitlines() if l.split(":", 1)[0] not in probes]
+
+
+def diff():
+    os.chdir(git("rev-parse", "--show-toplevel", check=True).rstrip("\n"))
+    index = git("rev-parse", "--git-path", "index").rstrip("\n")
+    names = all_files() + git("ls-tree", "-rz", "--name-only", "HEAD", check=True).split("\0")  # HEAD: a deleted one shows its content too
+    hidden = [":(exclude,literal)" + p for p in sorted({env_part(f) for f in names} - {None})]
+    with tempfile.TemporaryDirectory() as d:
+        copy = os.path.join(d, "index")
+        if os.path.exists(index):
+            shutil.copyfile(index, copy)
+        env = {**os.environ, "GIT_INDEX_FILE": copy}  # `add -N` makes new files visible; in the real index it would block `git stash`
+        subprocess.run(["git", "add", "-N", "--", ".", *hidden], env=env, check=True, capture_output=True, text=True)
+        # straight to stdout: bytes and line ends stay as they are
+        subprocess.run(["git", "diff", "--no-color", "--no-ext-diff", "HEAD", "--", ".", *hidden], env=env, check=True)
 
 
 def prepass():
@@ -556,7 +575,6 @@ def selftest():
     assert [r["Status"] for r in rows] == ["behoben", "gemeldet"], rows
     assert TEST.search("backend/tests/test_auth.py") and TEST.search("src/a.test.ts") and not TEST.search("src/contest.ts")
     assert SKIP.search("web/node_modules/x/i.js") and not SKIP.search("src/builder.py")
-    import tempfile
     # the deliberate failures below print problem lines; keep them out of the log so only "selftest ok" shows
     with tempfile.NamedTemporaryFile("w", suffix=".md", encoding="utf-8") as f, contextlib.redirect_stdout(io.StringIO()):
         f.write("Vorlauf: ok\nWetten: 1\n| ID | Titel | Status | Commit |\n|---|---|---|---|\n| S1-01 | a | behoben | abc |\n| S1-02 | b | bestätigt | |\n")
@@ -570,6 +588,7 @@ def selftest():
         f.flush()
         assert usage_series(f.name) == [105]
     checks = {}
+    script = os.path.abspath(__file__)  # before any chdir
 
     def check(name):
         return lambda fn: checks.setdefault(name, fn)
@@ -1030,6 +1049,24 @@ def selftest():
                 assert len(grep("TODO")) == 1, grep("TODO")
                 assert not any(is_source(n) for n in names)
 
+    @check("diff: new, changed and deleted files, no environment file, real index untouched")
+    def _():
+        envs = [".env", "app/.env.local", "prod.env", "my.env.bak", ".envs/live/db", "[x]/.env"]
+        with repo({"a.py": "old\n", "gone.py": "bye\n", "sub/x.py": "x\n", ".env.old": "hushhush\n", ".env.mine": "hushhush\n"}):
+            git("add", ".")
+            git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-qm", "x", check=True)
+            for name in ["a.py", "new.py", "my.env.ts", ".env.mine"] + envs:
+                os.makedirs(os.path.dirname(name) or ".", exist_ok=True)
+                with open(name, "w") as f:
+                    f.write("hushhush new\n" if name in envs + [".env.mine"] else "fresh\n")
+            os.remove("gone.py")
+            git("rm", "-qf", ".env.old")  # neither in the index nor on disk, only in HEAD
+            before = git("status", "--short")
+            r = subprocess.run([sys.executable, script, "diff"], capture_output=True, text=True, cwd="sub")
+            assert r.returncode == 0 and "hushhush" not in r.stdout, r
+            assert set(re.findall(r"^diff --git a/(\S+)", r.stdout, re.M)) == {"a.py", "gone.py", "new.py", "my.env.ts"}, r.stdout
+            assert git("status", "--short") == before, "the real index changed"
+
     @check("new files count before git add, deleted ones do not crash")
     def _():
         with repo({"a.py": "x\n", "gone.py": "x\n", ".gitignore": "ignored.py\n", "my_probe_tool.py": "x\n"}):
@@ -1100,7 +1137,7 @@ def selftest():
     def _():
         off = ["t.Skip(", "t.Skipf(", "t.SkipNow()", "self.skipTest(", "it.skip(", "it.skip.each([", "test.only.each`", "fdescribe(", "xtest(", "test.skipIf(", "test.fixme(",
                "pytestmark = pytest.mark.skip(", "pytestmark = [pytest.mark.skipif(", "@pytest.mark.xfail", "#[ignore]", '#[ignore = "slow"]']
-        on = ["model.fit(", "t.Skipped(", "#[ignored]", "skipTests(", "it.each([", "pytest.mark.slow", "maxtest("]
+        on = ["model.fit(", "t.Skipped(", "#[ignored]", "skipTests(", "it.each([", "pytest.mark.slow", "maxtest(", "list.Skip(10)", "result.Skip(n)"]
         with repo({"a.js": "\n".join(off + on) + "\n"}):
             git("add", ".")
             hit = {l.split(":", 2)[2] for l in grep(DISABLED)}
@@ -1167,6 +1204,7 @@ COMMANDS = {
     "files": files_by_dir, "dateien": files_by_dir,
     "coverage": coverage, "abdeckung": coverage,
     "ledger": ledger, "laufbuch": ledger,
+    "diff": diff,
     "learn": learn, "lernen": learn,
     "context": context, "kontext": context,
     "selftest": selftest,

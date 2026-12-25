@@ -1,6 +1,6 @@
 {
   "name": "full-audit",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Hard, thorough audit of a whole project: feature segments, proven findings, test-first fixes, click-through, graded report. English (full-audit) and German (komplettanalyse).",
   "author": { "name": "full-audit contributors" },
   "license": "MIT",

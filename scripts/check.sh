@@ -28,7 +28,8 @@ TWINS
 version=$(python3 -c 'import json; print(json.load(open(".claude-plugin/plugin.json"))["version"])')
 [[ "$(grep -m1 '^## ' CHANGELOG.md)" == "## $version "* ]] || fail "plugin.json says $version, the top of CHANGELOG.md does not"
 
-[ -z "$(git ls-files -- '*.env' '.env.*' '*/.env.*' '.envrc')" ] || fail "an environment file is tracked"
+# the same rule as in ka.py, so there is only one; -B: no __pycache__ in the repo
+python3 -B -c 'import sys; sys.path.insert(0, "scripts"); import ka; sys.exit(any(map(ka.env_part, ka.git("ls-files", "-z", check=True).split("\0"))))' || fail "an environment file is tracked"
 
 claude=${CLAUDE:-claude}
 command -v "$claude" > /dev/null || fail "claude not found, so the plugin is not checked; set CLAUDE=/path/to/claude"
