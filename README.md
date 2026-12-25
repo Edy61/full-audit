@@ -35,6 +35,7 @@ The last line only reports, it fixes nothing, and uses at most 3 helper agents. 
 - **Scripts count, agents think.** `scripts/ka.py` finds hot spots from git history, files without tests, files no segment covers, and tallies the run ledger.
 - **The running app.** At the end it clicks through – browser, simulator, command line or `curl`.
 - **Memory per project.** Segments, commands and known issues stay local. The second run reports nothing twice.
+- **Learns from its own runs.** A small local file of lessons carries over to every project. Each run checks which ones helped, deletes the ones that did not, and looks for bugs the last run missed. Lessons cannot loosen the rules.
 - **A hard context limit.** At 150,000 tokens the run writes its ledger, compacts the chat by itself and continues; it never stops to ask. This uses a hooks module (`hooks/compact.ts`, checked with Claude Code 2.1.354). Where modules are not available, the run keeps working lean until Claude Code compacts. Helper agents get a tool-call budget and small work packages.
 - **Sized to the project.** Under 5,000 lines: at most 4 segments, one blind reader and one reader each, no cluster, one fix wave. A helper agent costs more than a small code base is long.
 - **Compact mode.** `compact` / `kompakt` cuts breadth and words (one reader, hot spots first, one-line findings, smaller models) but never the proof.
@@ -131,16 +132,16 @@ Python 3, standard library only, read-only. Run inside the project:
 python3 ~/.claude/skills/full-audit/scripts/ka.py prepass
 ```
 
-`prepass` (hot spots) · `files` (lines per directory) · `coverage <profile>` (files no segment names, oversized segments) · `ledger <run ledger>` (counts; fails while a finding is unresolved) · `context [LIMIT [ROOM]]` (context tokens of the chat and its agents; warns with exit 1 at 150,000, or at the chat's floor (its first turn, or the size right after the last compaction) plus 20,000 if that is higher) · `selftest`. German aliases: `vorlauf`, `dateien`, `abdeckung`, `laufbuch`, `kontext`. Exit codes: 0 fine, 1 the check failed, 2 wrong usage or nothing to measure.
+`prepass` (hot spots) · `files` (lines per directory) · `coverage <profile>` (files no segment names, oversized segments) · `ledger <run ledger>` (counts; fails while a finding is unresolved) · `learn <projects folder>` (which steps found bugs that held up, over all past runs) · `context [LIMIT [ROOM]]` (context tokens of the chat and its agents; warns with exit 1 at 150,000, or at the chat's floor (its first turn, or the size right after the last compaction) plus 20,000 if that is higher) · `selftest`. German aliases: `vorlauf`, `dateien`, `abdeckung`, `laufbuch`, `lernen`, `kontext`. Exit codes: 0 fine, 1 the check failed, 2 wrong usage or nothing to measure.
 
 ## What it reads and sends · Was er liest und sendet
 
 - The skill has no server and no telemetry. Your code goes only where Claude Code already sends it.
-- `ka.py` makes no network calls. For the context limit it reads the token counts in Claude Code's own chat log on your machine; it does not store or send any of the chat.
+- `ka.py` makes no network calls. For the context limit it reads the token counts in Claude Code's own chat log on your machine; it does not store or send any of the chat. `ka.py learn` reads the run ledgers of all projects you audited and prints only counts and bug classes, no project names.
 - The hooks module reads the size of the chat and during an audit, runs `/compact` at the limit and sends one message so the audit continues.
 - An audit runs your project's own commands (tests, linter, build) and starts the app locally.
 
-*Kein eigener Server, keine Telemetrie. Das Skript liest nur die Token-Zahlen aus dem lokalen Chat-Protokoll und sendet nichts.*
+*Kein eigener Server, keine Telemetrie. Das Skript liest die Token-Zahlen aus dem lokalen Chat-Protokoll und mit `lernen` die Laufbücher aller geprüften Projekte. Es sendet nichts.*
 
 ## Layout · Aufbau
 
@@ -148,9 +149,11 @@ python3 ~/.claude/skills/full-audit/scripts/ka.py prepass
 SKILL.md, reference/, examples/            English skill
 de/SKILL.md, de/referenz/, de/beispiele/   German skill
 scripts/ka.py                              shared helper
+scripts/check.sh                           all tests; run it before a push, CI runs it too
 hooks/                                     automatic compaction during an audit
 .claude-plugin/                            plugin and marketplace manifest
 ~/.claude/full-audit/projects/<name>/      outside the repo: profile, known issues, run ledger
+~/.claude/full-audit/lessons.md            outside the repo: lessons for all projects
 ```
 
 ## Safety · Sicherheit

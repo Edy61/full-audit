@@ -6,7 +6,10 @@ function engine(on: On, tokens: number, isRefused = false) {
   const seen = { tokens, compacted: 0, prompts: [] as string[], clock: mock.clock(on) }
   on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: seen.tokens, window: 1_000_000 }, rateLimits: [], cost: { usd: 0 } } }))
   on('tool.call', (_, e) =>
-    e.tool === 'Bash' && e.command.endsWith('; false') ? { result: {}, isError: true } : { result: {} })
+    // OPEN=1 stands for a ledger with unresolved findings; what follows in the line hides its exit code
+    e.tool === 'Bash' && e.command.endsWith('; false')
+      ? { result: {}, isError: true }
+      : { result: { stdout: e.tool === 'Bash' && /ka\.py.* (final|schluss)( |$)/.test(e.command) && !e.command.includes('OPEN=1') ? 'findings: 2\nRUN CLOSED\n' : 'findings: 2\n' } })
   on('turn.complete', (_, e) => ({ text: e.answer }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('ui.log', () => ({ value: undefined }))
@@ -156,4 +159,114 @@ test('compaction fails: the run continues, says so, and gives up after two tries
   expect(seen.compacted).toBe(0)
   expect(seen.prompts.length).toBe(2)
   expect(seen.prompts[0]).toContain('did not run')
+})
+
+test('final hidden by a pipe or a later command: open findings leave the audit on, a closed run ends it', async ($, on) => {
+  const seen = engine(on, 50_000)
+  await run($, LEDGER)
+  for (const command of [`OPEN=1 ${LEDGER} final | tail -5`, `OPEN=1 ${LEDGER} final; echo $?`]) await run($, command)
+  seen.tokens = 160_000
+  expect((await run($, 'ls')).context?.length).toBe(1)
+  await end($)
+  await seen.clock.advance(1000)
+  seen.tokens = 100_000
+  await run($, `${LEDGER} final | tail -5`)
+  seen.tokens = 160_000
+  expect((await run($, 'ls')).context).toBeUndefined()
+})
+
+test('a failed final ledger behind a pipe does not switch the audit on', async ($, on) => {
+  engine(on, 160_000)
+  for (const command of [`${LEDGER} final 2>&1 | tail -5`, 'python3 /x/ka.py ledger $(echo run.md) final', 'python3 /x/ka.py ledger "$(ls run*.md)" "final"'])
+    expect((await run($, `OPEN=1 ${command}`)).context).toBeUndefined()
+})
+
+test('the word final in another command ends nothing', async ($, on) => {
+  const seen = engine(on, 50_000)
+  await run($, LEDGER)
+  await run($, `OPEN=1 ${LEDGER}; git commit -m "wave 2 final"`)
+  seen.tokens = 160_000
+  expect((await run($, 'ls')).context?.length).toBe(1)
+})
+
+test('text about the script is no audit', async ($, on) => {
+  engine(on, 160_000)
+  for (const command of [
+    'grep -rn "ka.py ledger" README.md',
+    'grep -rn "python3 ka.py ledger" README.md',
+    "rg 'ka.py prepass' .",
+    'git commit -m "ka.py ledger counts"',
+    'echo ka.py ledger',
+    "ls # don't run ka.py ledger yet",
+    'git commit -m "$(cat <<\'EOF\'\nFix it\n\nka.py ledger run.md counts, `ka.py ledger` too\nEOF\n)"',
+    'git commit -m "ka.py: \\`ka.py ledger\\` counts"',
+  ]) expect((await run($, command)).context).toBeUndefined()
+})
+
+for (const command of [
+  'cd /x && python3 "/my dir/ka.py" ledger "run 1.md"',
+  'S=/x/scripts; nice -n 10 python3.12 -B "$S"/ka.py prepass | head',
+  'S="/x/scripts/ka.py"\npython3 $S vorlauf 2>&1 | tail',
+  './scripts/ka.py laufbuch lauf.md',
+  'OUT=$(/usr/bin/python3 /my\\ dir/ka.py ledger run.md)',
+  'python3 /x/ka.py ledger a.md final; python3 /x/ka.py ledger b.md; false',
+  'S="/x"; K="$S"/ka.py; python3 "$K" ledger run.md',
+  'K="$(dirname "$(pwd)")"/ka.py; python3 "$K" ledger run.md',
+  '/usr/bin/env python3 /x/ka.py prepass',
+  'python3 -X utf8 /x/ka.py ledger run.md',
+  'uv run python3 /x/ka.py ledger run.md',
+  'nohup "/usr/bin/python3" /x/ka.py ledger run.md > out.txt &',
+  'PY=python3; $PY /x/ka.py ledger run.md',
+  'A=$(pwd) python3 /x/ka.py ledger run.md',
+  'if ! python3 /x/ka.py ledger run.md; then echo open; fi',
+  'echo "$(python3 /x/ka.py ledger run.md | tail -3)"',
+  "# don't stop\npython3 /x/ka.py ledger run.md",
+])
+  test(`switched on by: ${command}`, async ($, on) => {
+    engine(on, 160_000)
+    expect((await run($, command)).context?.length).toBe(1)
+  })
+
+test('a new audit gets new tries after failed compactions', async ($, on) => {
+  const seen = engine(on, 160_000, true)
+  for (let i = 0; i < 2; i += 1) {
+    await run($, LEDGER)
+    await end($)
+    await seen.clock.advance(1000)
+  }
+  expect((await run($, LEDGER)).context).toBeUndefined()
+  await run($, `${LEDGER} final`)
+  expect((await run($, LEDGER)).context?.length).toBe(1)
+})
+
+test('stopped by the user after failed compactions: the next audit gets new tries', async ($, on) => {
+  const seen = engine(on, 160_000, true)
+  for (let i = 0; i < 2; i += 1) {
+    await run($, LEDGER)
+    await end($)
+    await seen.clock.advance(1000)
+  }
+  await start($)
+  await end($, 'aborted')
+  expect((await run($, LEDGER)).context?.length).toBe(1)
+})
+
+test('RUN CLOSED printed by another command ends nothing', async ($, on) => {
+  const seen = engine(on, 50_000)
+  await run($, LEDGER)
+  await run($, 'grep "ka.py ledger run.md final" notes.md') // the engine above answers this with RUN CLOSED
+  seen.tokens = 160_000
+  expect((await run($, 'ls')).context?.length).toBe(1)
+})
+
+test('compacted from outside: the floor goes down with the chat', async ($, on) => {
+  const seen = engine(on, 160_000)
+  await run($, LEDGER)
+  await end($)
+  await seen.clock.advance(1000)
+  for (const tokens of [145_000, 60_000, 151_000]) {
+    seen.tokens = tokens
+    const { context } = await run($, 'ls')
+    expect(context?.length).toBe(tokens === 151_000 ? 1 : undefined)
+  }
 })

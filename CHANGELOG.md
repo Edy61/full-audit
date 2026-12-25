@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0 – 2026-12-25
+
+- Lessons for every project (`lessons.md` / `lehren.md`): each run checks which lessons helped, drops the ones that did not, and adds at most three. They stay on your machine and cannot loosen the skill's rules.
+- `ka.py learn` counts over all past ledgers which steps found bugs that held up, without naming a project. A ledger it cannot read is counted, not fatal.
+- A run in a project audited before looks at the fix commits since then to see what it missed.
+- A new run archives the old ledger instead of replacing it.
+- `ka.py` never lists, opens or searches `.env` files. Before, one that git does not ignore was opened. That includes names like `.env-prod`, `.envs/` and `my.env.bak`, in any case; `my.env.ts` is still code.
+- `ka.py coverage`: a bare folder name that fits several folders is reported as `AMBIGUOUS`; `./*.py` means the root only.
+- `ka.py ledger`: an empty `Prepass:` or `Bets:` line counts as missing, a list below it does not; `S3-02B` is its own finding, not `S3-02`; `final` ends with `RUN CLOSED`.
+- `ka.py context` lists the latest helpers over the limit, not the most expensive ones of the whole chat.
+- Hooks module: text about `ka.py ledger` (a search, a comment, a commit message) no longer counts as an audit, and a final ledger with open findings behind a pipe no longer ends one. A new audit gets new tries after failed compactions, and the limit goes back down after a compaction from outside.
+- `scripts/check.sh` runs every test: the self-test on each installed Python, the module tests, types, and equal length of the English and German files. CI runs it on Python 3.9 and the latest one.
+
 ## 1.0.1 – 2026-12-22
 
 - Hooks module: a failed final ledger call no longer counts as a running audit. Before, it could compact a chat in which no audit was running.

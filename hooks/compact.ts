@@ -8,9 +8,51 @@ const ROOM = 20_000
 const MAX_FAILURES = 2
 
 // Only what a running audit calls: `context` is also used after the final ledger.
-// The path may sit in a variable: K=…/ka.py; python3 "$K" ledger run.md
-const AUDIT = /ka\.py(?:[^]*\$\{?\w+\}?)?["']?\s+(prepass|vorlauf|ledger|laufbuch)\b/
-const FINISHED = /ka\.py(?:[^]*\$\{?\w+\}?)?["']?\s+(ledger|laufbuch)\b.*\s(final|schluss)\b/
+// The command is cut into words, so text about the script (a search, a comment, a commit message) is no audit.
+// shortcut: no real shell parser, a call inside `bash -c "…"` or a heredoc is not seen; use one if that bites
+const HEREDOC = /(?<!<)<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n(?:[^]*?\n)?[ \t]*\2(?=\n|$)/g
+const SUBST = '\\$\\((?:[^()]|\\([^()]*\\))*\\)|`(?:\\\\[^]|[^`\\\\])*`' // $(…) and `…`
+const DOUBLE = `"(?:${SUBST}|\\\\[^]|\\$(?!\\()|[^"\\\\$\`])*"`
+const TOKEN = new RegExp(
+  '(?<![^\\s;|&()])#[^\\n]*' + // comment
+    `|(?:${DOUBLE}|'[^']*'|${SUBST}|\\\\[^]|[<>]&|&>|[^\\s"'\`;|&()\\\\])+` + // word
+    '|[\\n;|&()]', // end of a command
+  'g',
+)
+const QUOTES = new RegExp(`${SUBST}|${DOUBLE}|\\\\[^]|'[^']*'`, 'g')
+const INNER = new RegExp(`\\\\[^]|${SUBST}`, 'g')
+const ONLY_TEXT = /(^|\/)(echo|printf|grep|rg|git)$/
+
+// The arguments of each `ka.py prepass|ledger` call. Empty: the command runs no audit.
+function calls(command: string): string[][] {
+  const found: string[][] = []
+  let hasVariable = false // K=…/ka.py; python3 "$K" ledger run.md
+  const walk = (text: string) => {
+    let words: string[] = []
+    for (const [token] of `${text}\n`.matchAll(TOKEN)) {
+      if (token.startsWith('#')) continue
+      if (/^[\n;|&()]$/.test(token)) {
+        const at = words.findIndex(
+          (word, i) => (word.endsWith('ka.py') || (hasVariable && word.includes('$'))) && /^(prepass|vorlauf|ledger|laufbuch)$/.test(words[i + 1] ?? ''),
+        )
+        if (at >= 0 && !words.slice(0, at).some(word => ONLY_TEXT.test(word))) found.push(words.slice(at + 2))
+        words = []
+        continue
+      }
+      const word = token.replace(/\\([^])|["']/g, '$1')
+      hasVariable ||= /^\w+=[^]*ka\.py$/.test(word)
+      words.push(word)
+      // $(…) runs, except in single quotes or behind a backslash
+      const live = token.replace(QUOTES, part => (part.startsWith("'") ? '' : part))
+      for (const [part] of live.matchAll(INNER)) if (!part.startsWith('\\')) walk(part.slice(part.startsWith('$') ? 2 : 1, -1))
+    }
+  }
+  walk(command.replace(/\\\n/g, ' ').replace(HEREDOC, '$3'))
+  return found
+}
+const isFinal = (args: string[]) => args.some(arg => arg === 'final' || arg === 'schluss')
+// What `ka.py ledger … final` prints when nothing is left. A pipe or a later command hides its exit code, not this line.
+const CLOSED = /^RUN CLOSED$/m
 
 const NOTE =
   'full-audit: the context limit is reached and automatic compaction is ready. ' +
@@ -36,15 +78,16 @@ export const register: Register = on => {
     const ran = await next(e)
     if (e.agentId !== undefined || ran.deny !== undefined) return ran
     if (e.tool === 'Bash') {
-      if (FINISHED.test(e.command)) {
-        // Failed: findings are open or another command in the line failed. That starts no audit and ends none.
-        if (!ran.isError) isAudit = isDue = false
-      } else if (AUDIT.test(e.command)) isAudit = true
+      const ledgers = calls(e.command)
+      if (ledgers.length > 0 && CLOSED.test((ran.result as { stdout?: string } | undefined)?.stdout ?? '')) {
+        isAudit = isDue = false
+        failures = 0
+      } else if (ledgers.some(args => !isFinal(args))) isAudit = true // a final call with open findings starts and ends nothing
     }
     if (!isAudit || isDue || failures >= MAX_FAILURES) return ran
     const { tokens } = (await $.session.usage()).context
     if (tokens === undefined) return ran
-    floor ??= tokens
+    floor = Math.min(floor ?? tokens, tokens) // lower again: compacted by Claude Code or the user
     if (!isOver(tokens)) return ran
     isDue = true
     return { ...ran, context: [...(ran.context ?? []), NOTE] }
@@ -63,7 +106,10 @@ export const register: Register = on => {
     if (e.reason !== 'answer') {
       // Stopped by the user or an error: do not restart the run; what follows may be other work.
       // An entry that never started a turn stops nothing.
-      if (isTurn) isAudit = isDue = false
+      if (isTurn) {
+        isAudit = isDue = false
+        failures = 0
+      }
       return done
     }
     if (!isDue) return done
