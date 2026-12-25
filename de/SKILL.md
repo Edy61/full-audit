@@ -70,7 +70,7 @@ Jeder Schritt bezahlt den ganzen bisherigen Kontext noch einmal. Ein Chat mit 30
 
 ## Projekt-Gedächtnis
 
-Je Projekt ein Ordner außerhalb des Skills: `~/.claude/komplettanalyse/projekte/<name>/`, `<name>` = Ordnername der Git-Wurzel (`basename "$(git rev-parse --show-toplevel)"`). Nennt die Zeile `Pfad:` eines schon vorhandenen Profils ein anderes Projekt (nicht dasselbe, nur verschoben, und keinen Worktree davon), ist der Name vergeben: `<name>-2` nehmen und im anderen Ordner nichts lesen und nichts ändern.
+Je Projekt ein Ordner außerhalb des Skills: `~/.claude/komplettanalyse/projekte/<name>/`, `<name>` = Ordnername der Haupt-Arbeitskopie, in jedem Worktree derselbe (`basename "$(git worktree list --porcelain | head -1)"`). Nennt die Zeile `Pfad:` eines schon vorhandenen Profils ein anderes Projekt (nicht dasselbe, nur verschoben, und keinen Worktree davon), ist der Name vergeben: `<name>-2` nehmen und im anderen Ordner nichts lesen und nichts ändern.
 
 - `profil.md` – Aufteilung, Befehle, Last, Durchklick-Plan, Projektregeln, Deploy-Befehle, Stolpersteine. **Gilt vor den allgemeinen Regeln hier.** Vorlage: `referenz/profil-vorlage.md`.
 - `bekannt.md` – „Schon bekannt, NICHT melden“: offene Entscheidungen und bewusst Gelassenes aus früheren Läufen.

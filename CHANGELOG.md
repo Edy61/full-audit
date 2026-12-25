@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1 – 2026-12-25
+
+- `ka.py context` finds its own chat in every project folder. Before, after a change of directory it could measure another chat without saying so.
+- `ka.py prepass` also lists tests switched off with `pytestmark = pytest.mark.skip(…)`, `xtest(`, `test.skipIf(` and `test.fixme(`.
+- The project memory has the same name in every git worktree. If you audited only inside a worktree so far, rename its folder to the name of the main working copy.
+- `ka.py coverage`: a folder with a one-letter name (`R/*`) counts.
+- During a merge conflict a file counts once, not three times.
+
 ## 1.1.0 – 2026-12-25
 
 - Lessons for every project (`lessons.md` / `lehren.md`): each run checks which lessons helped, drops the ones that did not, and adds at most three. They stay on your machine and cannot loosen the skill's rules.

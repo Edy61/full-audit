@@ -70,7 +70,7 @@ Every step pays for the whole context so far again. A chat at 300,000 tokens cos
 
 ## Project memory
 
-One folder per project outside the skill: `~/.claude/full-audit/projects/<name>/`, `<name>` = folder name of the git root (`basename "$(git rev-parse --show-toplevel)"`). If the `Path:` line of a profile already there names a different project (not the same one moved, and not a worktree of it), the name is taken: use `<name>-2`, read and change nothing in the other folder.
+One folder per project outside the skill: `~/.claude/full-audit/projects/<name>/`, `<name>` = folder name of the main working copy, the same in every worktree (`basename "$(git worktree list --porcelain | head -1)"`). If the `Path:` line of a profile already there names a different project (not the same one moved, and not a worktree of it), the name is taken: use `<name>-2`, read and change nothing in the other folder.
 
 - `profile.md` – segments, commands, load, click-through plan, project rules, deploy commands, pitfalls. **Overrides the general rules here.** Template: `reference/profile-template.md`.
 - `known.md` – "Already known, do NOT report": open decisions and things left on purpose from earlier runs.
