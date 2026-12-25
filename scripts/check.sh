@@ -9,7 +9,8 @@ fail() { echo "check: $1" >&2; exit 1; }
 for py in python3 python3.9 /usr/bin/python3; do
   command -v "$py" > /dev/null || continue
   "$py" -c 'import sys; print("python", sys.version.split()[0])'
-  "$py" scripts/ka.py selftest
+  # a git hook sets GIT_DIR; the self-test must stay in its own temp repos, so give it one that does not exist
+  GIT_DIR=/nonexistent "$py" scripts/ka.py selftest
 done
 
 # English and German twins are edited line by line

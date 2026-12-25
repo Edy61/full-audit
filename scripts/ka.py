@@ -547,6 +547,8 @@ def context(limit="150000", room="20000"):
 
 
 def selftest():
+    for name in [n for n in os.environ if n.startswith("GIT_")]:
+        del os.environ[name]  # set inside a git hook; the test repos below would become the real one
     row = "| 1 | Konto | `registrieren`, `konto/*`, `Header`, `npm test`, `x` | `auth.py` |"
     assert tokens(row) == ["registrieren", "konto/", "Header", "auth.py"], tokens(row)
     assert matches("apps/web/app/konto/page.tsx", "konto/") and not matches("apps/web/kontoauszug.ts", "konto/")
