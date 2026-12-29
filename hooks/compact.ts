@@ -1,9 +1,9 @@
 import type { Register } from 'claude-code'
 
-// 150,000 tokens. Unlike in `ka.py context`, the floor counts as 0 before the first compaction, so the
-// limit is 150,000 in a chat that is already long, too. ROOM only prevents an endless loop when the
-// chat is still near the limit right after a compaction.
-const LIMIT = 150_000
+// The limit until `ka.py ledger` has printed the one the user chose. Unlike in `ka.py context`, the floor
+// counts as 0 before the first compaction, so the limit holds in a chat that is already long, too.
+// ROOM only prevents an endless loop when the chat is still near the limit right after a compaction.
+const DEFAULT_LIMIT = 150_000
 const ROOM = 20_000
 const MAX_FAILURES = 2
 
@@ -53,6 +53,7 @@ function calls(command: string): string[][] {
 const isFinal = (args: string[]) => args.some(arg => arg === 'final' || arg === 'schluss')
 // What `ka.py ledger … final` prints when nothing is left. A pipe or a later command hides its exit code, not this line.
 const CLOSED = /^RUN CLOSED$/m
+const CHOSEN = /^context limit: (\d+)$/m
 
 const NOTE =
   'full-audit: the context limit is reached and automatic compaction is ready. ' +
@@ -69,20 +70,28 @@ const CONTINUE =
 export const register: Register = on => {
   let isAudit = false
   let isDue = false
+  let limit = DEFAULT_LIMIT
   let floor: number | undefined = 0 // undefined: just compacted, the next reading is the floor
   let failures = 0
   let hasStarted = false // a turn of the main chat is running
-  const isOver = (tokens: number) => tokens >= Math.max(LIMIT, (floor ?? 0) + ROOM)
+  const isOver = (tokens: number) => tokens >= Math.max(limit, (floor ?? 0) + ROOM)
+  const stop = () => {
+    isAudit = isDue = false
+    failures = 0
+    limit = DEFAULT_LIMIT
+  }
 
   on('tool.call', async ($, e, next) => {
     const ran = await next(e)
     if (e.agentId !== undefined || ran.deny !== undefined) return ran
     if (e.tool === 'Bash') {
       const ledgers = calls(e.command)
-      if (ledgers.length > 0 && CLOSED.test((ran.result as { stdout?: string } | undefined)?.stdout ?? '')) {
-        isAudit = isDue = false
-        failures = 0
-      } else if (ledgers.some(args => !isFinal(args))) isAudit = true // a final call with open findings starts and ends nothing
+      const stdout = ledgers.length > 0 ? ((ran.result as { stdout?: string } | undefined)?.stdout ?? '') : ''
+      if (CLOSED.test(stdout)) stop()
+      else {
+        limit = Number(CHOSEN.exec(stdout)?.[1] ?? limit) // a pipe may hide the line: the last one stays
+        if (ledgers.some(args => !isFinal(args))) isAudit = true // a final call with open findings starts and ends nothing
+      }
     }
     if (!isAudit || isDue || failures >= MAX_FAILURES) return ran
     const { tokens } = (await $.session.usage()).context
@@ -106,10 +115,7 @@ export const register: Register = on => {
     if (e.reason !== 'answer') {
       // Stopped by the user or an error: do not restart the run; what follows may be other work.
       // An entry that never started a turn stops nothing.
-      if (isTurn) {
-        isAudit = isDue = false
-        failures = 0
-      }
+      if (isTurn) stop()
       return done
     }
     if (!isDue) return done

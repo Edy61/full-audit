@@ -6,10 +6,11 @@ function engine(on: On, tokens: number, isRefused = false) {
   const seen = { tokens, compacted: 0, prompts: [] as string[], clock: mock.clock(on) }
   on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: seen.tokens, window: 1_000_000 }, rateLimits: [], cost: { usd: 0 } } }))
   on('tool.call', (_, e) =>
+    // a comment `# context limit: N` stands for the limit in the ledger, which `ka.py ledger` prints
     // OPEN=1 stands for a ledger with unresolved findings; what follows in the line hides its exit code
     e.tool === 'Bash' && e.command.endsWith('; false')
       ? { result: {}, isError: true }
-      : { result: { stdout: e.tool === 'Bash' && /ka\.py.* (final|schluss)( |$)/.test(e.command) && !e.command.includes('OPEN=1') ? 'findings: 2\nRUN CLOSED\n' : 'findings: 2\n' } })
+      : { result: { stdout: e.tool === 'Bash' && /ka\.py.* (final|schluss)( |$)/.test(e.command) && !e.command.includes('OPEN=1') ? 'findings: 2\nRUN CLOSED\n' : `findings: 2\n${/context limit: \d+/.exec(e.tool === 'Bash' ? e.command : '')?.[0] ?? ''}\n` } })
   on('turn.complete', (_, e) => ({ text: e.answer }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('ui.log', () => ({ value: undefined }))
@@ -271,4 +272,31 @@ test('compacted from outside: the floor goes down with the chat', async ($, on) 
     const { context } = await run($, 'ls')
     expect(context?.length).toBe(tokens === 151_000 ? 1 : undefined)
   }
+})
+
+for (const limit of [200_000, 300_000, 500_000])
+  test(`limit chosen in the ledger: ${limit}, also when a later call hides the line`, async ($, on) => {
+    const seen = engine(on, limit - 1)
+    expect((await run($, `${LEDGER} # context limit: ${limit}`)).context).toBeUndefined()
+    expect((await run($, `${LEDGER} | head -1`)).context).toBeUndefined()
+    seen.tokens = limit
+    expect((await run($, 'ls')).context?.length).toBe(1)
+    await end($)
+    await seen.clock.advance(1000)
+    expect(seen.compacted).toBe(1)
+  })
+
+test('the chosen limit ends with its run; other commands do not set it', async ($, on) => {
+  const seen = engine(on, 160_000)
+  await run($, `${LEDGER} # context limit: 500000`)
+  await run($, `${LEDGER} final`)
+  expect((await run($, LEDGER)).context?.length).toBe(1)
+  await start($)
+  await end($, 'aborted')
+  await run($, `${LEDGER} # context limit: 500000`)
+  await start($)
+  await end($, 'aborted')
+  await run($, 'ls # context limit: 500000')
+  expect((await run($, LEDGER)).context?.length).toBe(1)
+  expect(seen.compacted).toBe(0)
 })
