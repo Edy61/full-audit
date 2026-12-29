@@ -9,7 +9,7 @@ Audit a whole project thoroughly: piece by piece, all layers together, prove eve
 
 User's addition: $ARGUMENTS
 
-The addition overrides the defaults. Possible: project path · level (`medium`, `large`, `ultra`) · `compact` (save tokens) · scope ("segment 4 only", "security only") · "read only" (fix nothing) · "also low" (re-check and fix `low` findings too) · "continue" (resume the last run).
+The addition overrides the defaults. Possible: project path · level (`medium`, `large`, `ultra`) · context limit (`150k`, `200k`, `300k`, `500k`) · `compact` (save tokens) · scope ("segment 4 only", "security only") · "read only" (fix nothing) · "also low" (re-check and fix `low` findings too) · "continue" (resume the last run).
 
 ## Principles
 
@@ -50,12 +50,14 @@ Three sizes, the user picks. Each one contains the smaller one.
 
 Switch `compact`, combinable with any level. Turn it on without the word too when the user says they want to save. Then read the section "Compact" in `reference/special-cases.md` before the plan and say in the plan what it drops. Attitude, the proof rule and red-then-green apply unchanged.
 
-## Context limit: 150,000 tokens (mandatory, every level)
+## Context limit: 150,000 tokens unless the user picks another (mandatory, every level)
 
-Every step pays for the whole context so far again. A chat at 300,000 tokens costs twice as much per step as one at 150,000. Without a limit most tokens of a long run are spent in the late, expensive steps – in the main chat and in the helpers alike. So the limit applies to the main chat **and** to every helper.
+Every step pays for the whole context so far again. A chat at 300,000 tokens costs twice as much per step as one at 150,000. Without a limit most tokens of a long run are spent in the late, expensive steps – in the main chat and in the helpers alike. A very full chat also works less carefully. So there is a limit for the main chat **and** for every helper.
+
+**The user picks the limit of the main chat**, like the level: `150000` (default, recommended: cheapest, most careful), `200000`, `300000` or `500000` (every step costs more). Not named: show the four in the plan in one line together with the level, recommend `150000` and let the user pick; nobody there to ask: `150000`. Write the choice into the ledger as `Context limit: <number>`; `ka.py ledger` checks it there. If the user changes it during the run: change the line. From the limit on the chat works lean; when it is compacted is decided by Claude Code (see "Trigger point"). Never raise it yourself. Helpers always stay at 150,000. If the model's own window or `CLAUDE_CODE_AUTO_COMPACT_WINDOW` is smaller than the choice, Claude Code compacts earlier by itself; say so in the plan.
 
 **Main chat**
-- **Measure:** `python3 <skill-dir>/scripts/ka.py context` in the session's working directory – once after each wave, not more often (each measurement is a step itself). Compaction only brings the chat down to a floor (tools, skills, summary); before the first compaction the floor is the chat's first turn. The limit is 150,000 every time. Only if the floor plus 20,000 is above that, this value is the limit, or the chat would compact without end; the script works it out and names the limit in its output.
+- **Measure:** `python3 <skill-dir>/scripts/ka.py context <limit>` in the session's working directory – once after each wave, not more often (each measurement is a step itself). Compaction only brings the chat down to a floor (tools, skills, summary); before the first compaction the floor is the chat's first turn. The limit is the chosen one every time. Only if the floor plus 20,000 is above that, this value is the limit, or the chat would compact without end; the script works it out and names the limit in its output.
 - **Over the limit (exit 1): do not stop.** Update the ledger at once; the `State:` line names phase, wave, next step and running agents. Then keep working, but lean (finding lines and diffs go to refuters and the fix reviewer instead of being read here; the report names that under "Not checked"): read nothing yourself that a helper can read, and add only ledger rows per step. Claude Code compacts by itself, in the middle of the turn and without input, once its trigger point is reached (see "Trigger point"). The chat itself cannot trigger `/compact`. So never ask the user for it and never end the turn for it.
 - **After compaction** (the context starts with a summary, `ka.py context` shows it in the `compactions:` line) continue without asking: read `run.md` and resume at `State:`, not from the summary.
 - **Stay lean:** cut output (`| tail`, `| head`, `grep -c`). Read no file in full that an agent can read. Do not repeat agent answers; put them into the ledger as rows at once. What several briefs share (fact sheet, commands, rules, map, finding list, diff) goes once into a file in the temp folder; the briefs name only the path.
@@ -66,7 +68,7 @@ Every step pays for the whole context so far again. A chat at 300,000 tokens cos
 - **Short answer:** at most 800 words, findings as ledger rows, proof per finding at most 5 lines.
 - **Look back:** `ka.py context` lists the latest agents that went over the limit (`AGENT OVER LIMIT`). The next wave gets less per agent.
 
-**Trigger point:** the environment variable `CLAUDE_CODE_AUTO_COMPACT_WINDOW=150000` makes Claude Code compact at 150,000 by itself (per the docs the trigger point; smallest allowed value 100000). It applies to every chat, not only to audits, and to the helpers too. `ka.py context` shows it in the `auto-compact:` line. If the value is not set or higher, say once in the plan at which size compaction will then happen and how to set it (`"env": {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "150000"}` in `~/.claude/settings.json`, then open a new chat). If the chat is already over the limit at the start, recommend a new chat in the plan. Never write to the settings yourself. The run continues without a stop in every case.
+**Trigger point:** the environment variable `CLAUDE_CODE_AUTO_COMPACT_WINDOW=150000` (or the chosen limit) makes Claude Code compact there by itself (per the docs the trigger point; smallest allowed value 100000). It applies to every chat, not only to audits, and to the helpers too. `ka.py context` shows it in the `auto-compact:` line. If the value is not set or higher, say once in the plan at which size compaction will then happen and how to set it (`"env": {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "150000"}` in `~/.claude/settings.json`, then open a new chat). If the chat is already over the limit at the start, recommend a new chat in the plan. Never write to the settings yourself. The run continues without a stop in every case.
 
 ## Project memory
 
@@ -85,6 +87,7 @@ A long run only survives with bookkeeping (the chat gets summarised along the wa
 ```markdown
 # Run <date> · level <…> · start commit <hash>
 State: <phase, wave> · Baseline: <numbers> · Red before: <tests already failing before the run>
+Context limit: 150000
 
 | ID | Segment | File:line | Title | Class | Severity | Proof | Kind | Status | Commit |
 |---|---|---|---|---|---|---|---|---|---|
@@ -122,7 +125,7 @@ One file for all projects: `~/.claude/full-audit/lessons.md`, beside `projects/`
 4. **Understand the project first.** Before any segment is cut or any finding is judged, write the **fact sheet** (top of the profile) from README, docs, manifests and entry points – never from the project's name or a guess: what the product does in one sentence · who uses it, in which roles · kind and stack · what is at stake (money, personal data, permissions, health, legal duties) · stage (live with users, test, prototype) · which outside services it depends on. Mark what no source supports as "unclear" and ask it once in the plan. The fact sheet sets the segments, the hot spots, the themes and the severities: the same bug weighs more where money or personal data is involved. On later runs, check it against the code and correct it.
 5. Read `known.md` if present, then the lessons and what the last run missed (section "Lessons for every project").
 6. **Prepass** (below) – still part of plan mode because it sharpens the split.
-7. Show the plan briefly: the fact sheet in five lines, level, segments and waves, hot spots, assumed load, what gets clicked through, what cannot be checked. Get approval. Then go. Nobody there to ask and the task already names project and scope: the task is the approval; skip plan mode, write the plan into the ledger and go.
+7. Show the plan briefly: the fact sheet in five lines, level, context limit, segments and waves, hot spots, assumed load, what gets clicked through, what cannot be checked. Get approval. Then go. Nobody there to ask and the task already names project and scope: the task is the approval; skip plan mode, write the plan into the ledger and go.
 
 ### Create the profile (first run only)
 

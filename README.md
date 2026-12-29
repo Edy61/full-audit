@@ -36,7 +36,7 @@ The last line only reports, it fixes nothing, and uses at most 3 helper agents. 
 - **The running app.** At the end it clicks through – browser, simulator, command line or `curl`.
 - **Memory per project.** Segments, commands and known issues stay local. The second run reports nothing twice.
 - **Learns from its own runs.** A small local file of lessons carries over to every project. Each run checks which ones helped, deletes the ones that did not, and looks for bugs the last run missed. Lessons cannot loosen the rules.
-- **A context limit.** At 150,000 tokens the run writes its ledger and keeps working lean until Claude Code compacts. This is the edition for the plugin directory. The [edition on the main branch](https://github.com/edy61/full-audit) also has a hooks module that compacts the chat at the limit by itself. Helper agents get a tool-call budget and small work packages.
+- **A context limit you choose.** `150k` (default), `200k`, `300k` or `500k`, picked before the run like the level: `/full-audit large 200k`. A very full chat gets expensive and careless. At the limit the run writes its ledger and keeps working lean until Claude Code compacts. This is the edition for the plugin directory. The [edition on the main branch](https://github.com/edy61/full-audit) also has a hooks module that compacts the chat at the limit by itself. Helper agents get a tool-call budget and small work packages.
 - **Sized to the project.** Under 5,000 lines: at most 4 segments, one blind reader and one reader each, no cluster, one fix wave. A helper agent costs more than a small code base is long.
 - **Compact mode.** `compact` / `kompakt` cuts breadth and words (one reader, hot spots first, one-line findings, smaller models) but never the proof.
 
@@ -112,6 +112,7 @@ Then, inside a project in Claude Code:
 /komplettanalyse large           /full-audit large
 /komplettanalyse ultra           /full-audit ultra
 /komplettanalyse large kompakt   /full-audit large compact
+/komplettanalyse large 200k      /full-audit large 200k
 /komplettanalyse nur Segment 4   /full-audit segment 4 only
 /komplettanalyse weiter          /full-audit continue
 ```

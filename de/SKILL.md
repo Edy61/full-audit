@@ -9,7 +9,7 @@ Ein ganzes Projekt gründlich prüfen: Stück für Stück, alle Schichten zusamm
 
 Zusatz des Nutzers: $ARGUMENTS
 
-Der Zusatz gilt vor dem Standard. Mögliche Angaben: Projektpfad · Stufe (`medium`, `large`, `ultra`) · `kompakt` (Tokens sparen) · Ausschnitt („nur Segment 4“, „nur Sicherheit“) · „nur lesen“ (nichts beheben) · „auch Kleines“ (Funde `niedrig` auch nachprüfen und beheben) · „weiter“ (letzten Lauf fortsetzen).
+Der Zusatz gilt vor dem Standard. Mögliche Angaben: Projektpfad · Stufe (`medium`, `large`, `ultra`) · Kontext-Grenze (`150k`, `200k`, `300k`, `500k`) · `kompakt` (Tokens sparen) · Ausschnitt („nur Segment 4“, „nur Sicherheit“) · „nur lesen“ (nichts beheben) · „auch Kleines“ (Funde `niedrig` auch nachprüfen und beheben) · „weiter“ (letzten Lauf fortsetzen).
 
 ## Grundsätze
 
@@ -50,12 +50,14 @@ Drei Größen, der Nutzer wählt. Jede enthält die kleinere. Die Namen sind in 
 
 Schalter `kompakt`, mit jeder Stufe kombinierbar. Auch ohne das Wort einschalten, wenn der Nutzer sagt, er wolle sparen. Dann vor dem Plan den Abschnitt „Kompakt“ in `referenz/sonderfaelle.md` lesen und im Plan nennen, was wegfällt. Haltung, Beleg-Regel und Rot-dann-Grün gelten unverändert.
 
-## Kontext-Grenze: 150.000 Tokens (Pflicht, jede Stufe)
+## Kontext-Grenze: 150.000 Tokens, wenn der Nutzer nichts anderes wählt (Pflicht, jede Stufe)
 
-Jeder Schritt bezahlt den ganzen bisherigen Kontext noch einmal. Ein Chat mit 300.000 Tokens kostet je Schritt doppelt so viel wie einer mit 150.000. Ohne Grenze fällt der größte Teil der Tokens eines langen Laufs in den späten, teuren Schritten an – beim Haupt-Chat wie bei den Helfern. Deshalb gilt die Grenze für den Haupt-Chat **und** für jeden Helfer.
+Jeder Schritt bezahlt den ganzen bisherigen Kontext noch einmal. Ein Chat mit 300.000 Tokens kostet je Schritt doppelt so viel wie einer mit 150.000. Ohne Grenze fällt der größte Teil der Tokens eines langen Laufs in den späten, teuren Schritten an – beim Haupt-Chat wie bei den Helfern. Ein sehr voller Chat arbeitet auch weniger sorgfältig. Deshalb gibt es eine Grenze für den Haupt-Chat **und** für jeden Helfer.
+
+**Die Grenze des Haupt-Chats wählt der Nutzer**, wie die Stufe: `150000` (Standard, empfohlen: am günstigsten, am sorgfältigsten), `200000`, `300000` oder `500000` (jeder Schritt kostet mehr). Nicht genannt: die vier im Plan in einer Zeile zusammen mit der Stufe zeigen, `150000` empfehlen und den Nutzer wählen lassen; ist niemand da zum Fragen: `150000`. Die Wahl als `Kontext-Grenze: <Zahl>` ins Laufbuch schreiben; `ka.py laufbuch` prüft sie dort. Ändert der Nutzer sie im Lauf: die Zeile ändern. Ab der Grenze arbeitet der Chat schlank; wann verdichtet wird, bestimmt Claude Code (siehe „Auslösepunkt“). Nie selbst anheben. Helfer bleiben immer bei 150.000. Ist das Fenster des Modells oder `CLAUDE_CODE_AUTO_COMPACT_WINDOW` kleiner als die Wahl, verdichtet Claude Code von selbst früher; das im Plan sagen.
 
 **Haupt-Chat**
-- **Messen:** `python3 <skill-ordner>/../scripts/ka.py kontext` im Arbeitsverzeichnis der Sitzung – einmal nach jeder Welle, nicht öfter (jede Messung ist selbst ein Schritt). Verdichten bringt den Chat nur bis auf einen Sockel herunter (Werkzeuge, Skills, Zusammenfassung); vor dem ersten Verdichten ist der Sockel der erste Schritt des Chats. Die Grenze ist jedes Mal 150.000. Nur wenn Sockel plus 20.000 darüber liegt, gilt dieser Wert, sonst würde der Chat endlos verdichten; das Skript rechnet das selbst und nennt die Grenze in der Ausgabe.
+- **Messen:** `python3 <skill-ordner>/../scripts/ka.py kontext <grenze>` im Arbeitsverzeichnis der Sitzung – einmal nach jeder Welle, nicht öfter (jede Messung ist selbst ein Schritt). Verdichten bringt den Chat nur bis auf einen Sockel herunter (Werkzeuge, Skills, Zusammenfassung); vor dem ersten Verdichten ist der Sockel der erste Schritt des Chats. Die Grenze ist jedes Mal die gewählte. Nur wenn Sockel plus 20.000 darüber liegt, gilt dieser Wert, sonst würde der Chat endlos verdichten; das Skript rechnet das selbst und nennt die Grenze in der Ausgabe.
 - **Über der Grenze (Exit 1): nicht anhalten.** Laufbuch sofort fortschreiben; die Zeile `Stand:` nennt Phase, Welle, nächsten Schritt und laufende Agenten. Dann weiterarbeiten, aber schlank (Fund-Zeilen und Diffs gehen an Gegenprüfer und Fix-Prüfer, statt hier gelesen zu werden; der Bericht nennt das unter „Nicht geprüft“): nichts mehr selbst lesen, was ein Helfer lesen kann, und je Schritt nur noch Laufbuch-Zeilen. Verdichtet wird von Claude Code selbst, mitten im Zug und ohne Eingabe, sobald sein Auslösepunkt erreicht ist (siehe „Auslösepunkt“). Der Chat selbst kann `/compact` nicht auslösen. Deshalb den Nutzer nie darum bitten und den Zug nie dafür beenden.
 - **Nach dem Verdichten** (der Kontext beginnt mit einer Zusammenfassung, `ka.py kontext` zeigt sie in der Zeile `compactions:`) ohne Rückfrage weiterarbeiten: `lauf.md` lesen und bei `Stand:` fortsetzen, nicht aus der Zusammenfassung.
 - **Schlank bleiben:** Ausgaben kürzen (`| tail`, `| head`, `grep -c`). Keine Datei ganz lesen, die ein Agent lesen kann. Agenten-Antworten nicht wiederholen, sondern sofort als Zeilen ins Laufbuch. Was mehrere Aufträge teilen (Steckbrief, Befehle, Regeln, Karte, Fundliste, Diff), einmal als Datei in den Temp-Ordner schreiben; die Aufträge nennen nur den Pfad.
@@ -66,7 +68,7 @@ Jeder Schritt bezahlt den ganzen bisherigen Kontext noch einmal. Ein Chat mit 30
 - **Kurze Antwort:** höchstens 800 Wörter, Funde als Laufbuch-Zeilen, Beleg je Fund höchstens 5 Zeilen.
 - **Nachsehen:** `ka.py kontext` listet die letzten Agenten, die über der Grenze lagen (`AGENT OVER LIMIT`). Die nächste Welle bekommt entsprechend weniger je Agent.
 
-**Auslösepunkt:** Die Umgebungsvariable `CLAUDE_CODE_AUTO_COMPACT_WINDOW=150000` lässt Claude Code selbst bei 150.000 verdichten (laut Doku der Auslösepunkt; kleinster erlaubter Wert 100000). Sie gilt für jeden Chat, nicht nur für Analysen, und auch für die Helfer. `ka.py kontext` zeigt ihn in der Zeile `auto-compact:`. Steht der Wert nicht oder höher, im Plan einmal sagen, bei welchem Stand dann erst verdichtet wird und wie man ihn setzt (`"env": {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "150000"}` in `~/.claude/settings.json`, danach einen neuen Chat öffnen). Liegt der Chat schon beim Start über der Grenze, im Plan einen neuen Chat empfehlen. Nie selbst in die Einstellungen schreiben. Der Lauf geht in jedem Fall ohne Halt weiter.
+**Auslösepunkt:** Die Umgebungsvariable `CLAUDE_CODE_AUTO_COMPACT_WINDOW=150000` (oder die gewählte Grenze) lässt Claude Code selbst dort verdichten (laut Doku der Auslösepunkt; kleinster erlaubter Wert 100000). Sie gilt für jeden Chat, nicht nur für Analysen, und auch für die Helfer. `ka.py kontext` zeigt ihn in der Zeile `auto-compact:`. Steht der Wert nicht oder höher, im Plan einmal sagen, bei welchem Stand dann erst verdichtet wird und wie man ihn setzt (`"env": {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "150000"}` in `~/.claude/settings.json`, danach einen neuen Chat öffnen). Liegt der Chat schon beim Start über der Grenze, im Plan einen neuen Chat empfehlen. Nie selbst in die Einstellungen schreiben. Der Lauf geht in jedem Fall ohne Halt weiter.
 
 ## Projekt-Gedächtnis
 
@@ -85,6 +87,7 @@ Ein langer Lauf überlebt nur mit Buchführung (der Chat wird zwischendurch zusa
 ```markdown
 # Lauf <Datum> · Stufe <…> · Start-Commit <hash>
 Stand: <Phase, Welle> · Ausgangsstand: <Zahlen> · Vorher rot: <Tests, die schon vor dem Lauf rot waren>
+Kontext-Grenze: 150000
 
 | ID | Segment | Datei:Zeile | Titel | Klasse | Schwere | Beleg | Art | Status | Commit |
 |---|---|---|---|---|---|---|---|---|---|
@@ -122,7 +125,7 @@ Eine Datei für alle Projekte: `~/.claude/komplettanalyse/lehren.md`, neben `pro
 4. **Erst das Projekt verstehen.** Bevor ein Segment geschnitten oder ein Fund bewertet wird, den **Steckbrief** schreiben (oben im Profil) – aus README, Doku, Manifesten und Eingängen, nie aus dem Projektnamen oder einer Vermutung: was das Produkt tut, in einem Satz · wer es nutzt, in welchen Rollen · Art und Stack · was auf dem Spiel steht (Geld, persönliche Daten, Rechte, Gesundheit, rechtliche Pflichten) · Reife (live mit Nutzern, Test, Prototyp) · von welchen fremden Diensten es abhängt. Was keine Quelle belegt, als „unklar“ markieren und einmal im Plan fragen. Der Steckbrief bestimmt Segmente, Brennpunkte, Themen und Schwere: Derselbe Fehler wiegt schwerer, wo Geld oder persönliche Daten im Spiel sind. Bei späteren Läufen gegen den Code prüfen und berichtigen.
 5. `bekannt.md` lesen, falls vorhanden, dann die Lehren und was der letzte Lauf übersehen hat (Abschnitt „Lehren für alle Projekte“).
 6. **Vorlauf** (unten) – er gehört noch in den Planmodus, weil er die Aufteilung schärft.
-7. Plan kurz zeigen: den Steckbrief in fünf Zeilen, Stufe, Segmente und Wellen, Brennpunkte, angenommene Last, was durchgeklickt wird, was nicht geprüft werden kann. Freigeben lassen. Dann los. Ist niemand da, der freigibt, und nennt der Auftrag schon Projekt und Umfang: Der Auftrag ist die Freigabe; Planmodus auslassen, den Plan ins Laufbuch schreiben und los.
+7. Plan kurz zeigen: den Steckbrief in fünf Zeilen, Stufe, Kontext-Grenze, Segmente und Wellen, Brennpunkte, angenommene Last, was durchgeklickt wird, was nicht geprüft werden kann. Freigeben lassen. Dann los. Ist niemand da, der freigibt, und nennt der Auftrag schon Projekt und Umfang: Der Auftrag ist die Freigabe; Planmodus auslassen, den Plan ins Laufbuch schreiben und los.
 
 ### Profil erstellen (nur beim ersten Lauf)
 

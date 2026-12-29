@@ -12,7 +12,8 @@ Does the mechanical counting so no agent spends tokens on it. Run inside the pro
                            duplicate or empty ID,
                            fixed without commit, missing or unknown proof or severity, missing prepass/bets line.
                            With `final` (or `schluss`) a finding still only `confirmed` fails too;
-                           the last line is RUN CLOSED when nothing is left.
+                           the last line is RUN CLOSED when nothing is left. Also prints the context limit
+                           chosen in the line `Context limit:` / `Kontext-Grenze:` (default 150000).
   ka.py diff               everything changed since the last commit, new files too, for the fix reviewer; environment
                            files are left out and the git index stays as it is
   ka.py learn FOLDER       what past runs teach: reads the ledgers of all projects in FOLDER (projects / projekte), prints
@@ -61,6 +62,7 @@ DISABLED = (
     r"pytest\.mark\.(skip|xfail)|@unittest\.skip|pytest\.skip\(|" + _B + r"(it|describe|test)\.(only|skip|skipIf|fixme)(\.each)?[(`]|" + _B + r"(x(it|describe|test)|fdescribe)\(|" + _B + r"t\.Skip(f|Now)?\(|self\.skipTest\(|#\[ignore[] =]"
     r"|@Disabled|@Ignore([^[:alnum:]_]|$)"
 )
+CONTEXT_LIMITS = (150000, 200000, 300000, 500000)  # tokens, the user picks; the first is the default and always the helpers' limit
 SEGMENT_LIMIT = 4000  # lines one reader can take in whole; larger segments get split
 UNRESOLVED = {"gemeldet", "reported"}
 PENDING = {"bestätigt", "confirmed"}
@@ -416,8 +418,18 @@ def ledger(path, mode=""):
     for names in REQUIRED_LINES:
         if not any(re.search(n + CONTENT, text) for n in names):
             problems.append("MISSING LINE: " + " / ".join(names))
-    # hooks/compact.ts looks for RUN CLOSED: a pipe or a later command hides the exit code, not this line
-    print("\n".join(problems) or ("RUN CLOSED" if mode in ("final", "schluss") else ""))
+    limit = CONTEXT_LIMITS[0]
+    chosen = re.search(r"(?:Context limit|Kontext-Grenze)[*_`]*:[*_`]*([^\n·|]*)", prose)
+    if chosen:
+        digits = re.sub(r"\D", "", chosen[1])
+        if digits in map(str, CONTEXT_LIMITS):
+            limit = int(digits)
+        else:
+            problems.append(f"UNKNOWN CONTEXT LIMIT {chosen[1].strip()!r}: use one of " + ", ".join(map(str, CONTEXT_LIMITS)))
+    # hooks/compact.ts reads the limit and RUN CLOSED; last, because a pipe through tail keeps the end
+    print("\n".join([*problems, f"context limit: {limit}"]))
+    if mode in ("final", "schluss") and not problems:
+        print("RUN CLOSED")
     return 1 if problems else 0
 
 
@@ -500,7 +512,7 @@ def usage_series(path, marks=None):
     return out
 
 
-def context(limit="150000", room="20000"):
+def context(limit=CONTEXT_LIMITS[0], room="20000"):
     limit, room = int(limit), int(room)
     if limit <= 0 or room < 0:
         raise ValueError(f"LIMIT must be a positive number and ROOM not negative, got {limit} {room}")
@@ -525,7 +537,7 @@ def context(limit="150000", room="20000"):
         print(f"context: unknown - no assistant turn with usage in {name}")
         return 2
     now = series[-1]
-    agent_limit = limit  # helpers start fresh, the floor below is the main chat's
+    agent_limit = min(limit, CONTEXT_LIMITS[0])  # helpers start fresh: neither the floor below nor a higher limit chosen for the main chat is theirs
     if marks:
         floor, where = (series[marks[-1][2]] if marks[-1][2] < len(series) else 0), "right after the last compaction"
     else:  # no compaction yet: tools and skills alone can fill most of the limit before the first step
@@ -545,7 +557,8 @@ def context(limit="150000", room="20000"):
     if not window.isdigit():
         print("auto-compact: CLAUDE_CODE_AUTO_COMPACT_WINDOW not set - Claude Code compacts only near the model's own limit")
     else:
-        print(f"auto-compact: {window}" + (f" - ABOVE LIMIT {limit}: Claude Code compacts later than the limit" if int(window) > limit else ""))
+        print(f"auto-compact: {window}" + (f" - ABOVE LIMIT {limit}: Claude Code compacts later than the limit" if int(window) > limit
+                                             else f" - BELOW LIMIT {limit}: Claude Code compacts first" if int(window) < limit else ""))
     big = []
     for f in glob.glob(os.path.join(chats[-1][:-6], "subagents", "*.jsonl")):
         s = usage_series(f)
@@ -760,7 +773,7 @@ def selftest():
         code, out = run(head + "| S1-01 | a | fixed | abc1234 |\n| S1-02 | b | confirmed | |\n\nFixed: def5678: S1-02\n")
         assert code == 0 and "fixed=2" in out and "behoben" not in out, out
         other = "\n| Segment | Bet | Result |\n|---|---|---|\n| 1 | x | hit |\n\n| No | What | How | Ok |\n|---|---|---|---|\n| 1 | x | y | yes |\n"
-        assert run(head + "| S1-01 | a | fixed | abc1234 |\n" + other) == (0, "findings: 1  fixed=1\nRUN CLOSED\n"), run(head + other)
+        assert run(head + "| S1-01 | a | fixed | abc1234 |\n" + other) == (0, "findings: 1  fixed=1\ncontext limit: 150000\nRUN CLOSED\n"), run(head + other)
         code, out = run(head + "| S1-01 | a | fixed | abc1234 |\n| S1-01 | a | decision | |\n|  | c | open | |\n")
         assert code == 1 and "DUPLICATE ID: S1-01" in out and "EMPTY ID" in out, out
         with tempfile.TemporaryDirectory() as d:
@@ -800,7 +813,7 @@ def selftest():
             assert code == 1 and ("UNKNOWN STATUS" in out or "UNRESOLVED" in out), (cell, out)
         assert run(head + "|  | a | gemeldet | |\n")[0] == 1
         ok = "| S1-01 | a | offen | |\n| S1-02 | b | verworfen (doppelt) | |\n| S1-03 | c | Entscheidung | |\n| S1-04 | d | fixed | abc |\n"
-        assert run(head + ok, "schluss") == (0, "findings: 4  offen=1  verworfen=1  entscheidung=1  fixed=1\nRUN CLOSED\n"), run(head + ok, "schluss")
+        assert run(head + ok, "schluss") == (0, "findings: 4  offen=1  verworfen=1  entscheidung=1  fixed=1\ncontext limit: 150000\nRUN CLOSED\n"), run(head + ok, "schluss")
         sev = "| ID | Schwere | Status | Commit |\n|---|---|---|---|\n| S1-01 | hoch | offen | |\n| S1-02 | hoch | verworfen (doppelt) | |\n| S1-03 | mittel | Entscheidung | |\n| S1-04 | mittel | rejected | |\n"
         assert "severity (2 without rejected): hoch=1  mittel=1\n" in run(sev, "schluss")[1], run(sev, "schluss")
         prf = "| ID | Proof | Status | Commit |\n|---|---|---|---|\n| S1-01 | test | open | |\n| S1-02 | proven | open | |\n"
@@ -901,7 +914,7 @@ def selftest():
                         context("150", "0"), context("300", "0")
                 finally:
                     os.environ.pop("CLAUDE_CODE_AUTO_COMPACT_WINDOW") if window is None else os.environ.__setitem__("CLAUDE_CODE_AUTO_COMPACT_WINDOW", window)
-                assert buf.getvalue().count("auto-compact: 300") == 2 and buf.getvalue().count("ABOVE LIMIT") == 1, buf.getvalue()
+                assert buf.getvalue().count("auto-compact: 300") == 2 and buf.getvalue().count("ABOVE LIMIT") == 1 and "BELOW LIMIT" not in buf.getvalue(), buf.getvalue()
                 # no compaction yet: the chat's first turn is the floor
                 with contextlib.redirect_stdout(buf):
                     assert context("150", "100") == 0
@@ -1152,6 +1165,15 @@ def selftest():
         assert "DUPLICATE ID: S1-01" in report(head + "| S1-01 | c | open | |\n")[1]
         code, out = report(head.replace("S1-02", "S1-01B") + "\nFixed: abc1234: S1-01B\n", "final")  # the sibling, not S1-01
         assert "UNRESOLVED: S1-01 " in out and "UNRESOLVED: S1-01B" not in out, out
+
+    @check("context limit chosen in the ledger")
+    def _():
+        table = "| ID | Title | Status |\n|---|---|---|\n| S1-01 | Context limit: 500000 | open |\n"
+        for line, limit, wrong in (("", 150000, 0), ("Context limit: 200000", 200000, 0), ("**Kontext-Grenze:** 300.000 Tokens", 300000, 0),
+                                   ("State: wave 1 · Context limit: 500,000 · Baseline: 12", 500000, 0), ("Context limit: 9000000", 150000, 1), ("Context limit: 200k", 150000, 1)):
+            code, out = report(line + "\n\n" + table, "final")
+            assert code == wrong and out.count("UNKNOWN CONTEXT LIMIT") == wrong, (line, out)
+            assert out.splitlines()[-1 if wrong else -2] == f"context limit: {limit}", (line, out)
 
     @check("required lines need content")
     def _():

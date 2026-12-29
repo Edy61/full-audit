@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 – 2026-12-29
+
+- You choose the context limit from which the run works lean: `150k` (default), `200k`, `300k` or `500k`, named like the level (`/full-audit large 200k`) or picked in the plan. The choice is in the run ledger as `Context limit:`; change it there during a run. Helpers stay at 150,000.
+- `ka.py context` says when Claude Code's own trigger point lies below the chosen limit.
+
 ## 1.1.2 – 2026-12-25
 
 - New `ka.py diff`: all changes since the last commit, new files too, without `.env` files. Before, a new `.env` file that git does not ignore ended up in the diff the fix reviewer reads.
