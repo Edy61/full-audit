@@ -18,6 +18,12 @@ Inside Claude Code, in your project:
 
 This only reports. It changes no code and uses at most 3 helper agents. Drop `read only` to have clear bugs fixed.
 
+Or install it from the shell with [skills.sh](https://skills.sh) (English version only, the command is then `/full-audit`):
+
+```bash
+npx skills add Edy61/full-audit
+```
+
 ## What it finds
 
 Three of the 56 bugs it fixed in one public Flask example app:

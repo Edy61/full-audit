@@ -16,6 +16,12 @@ In Claude Code, im eigenen Projekt:
 
 Das berichtet nur, ändert keinen Code und nutzt höchstens 3 Helfer. Ohne `nur lesen` werden klare Fehler behoben.
 
+Oder im Terminal über [skills.sh](https://skills.sh). Das installiert nur die englische Fassung, der Befehl heißt dann `/full-audit`:
+
+```bash
+npx skills add Edy61/full-audit
+```
+
 ## Befehle
 
 Als Plugin heißt der Befehl `/full-audit:komplettanalyse`, mit git eingerichtet nur `/komplettanalyse`:
