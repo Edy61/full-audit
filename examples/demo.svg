@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 590" width="1200" height="590" role="img" aria-labelledby="t d" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+<title id="t">Shortened replay of a measured full-audit run</title>
+<desc id="d">Public Flask example app, 2,400 lines. Three bugs with input, wrong result and result after the fix, then the totals: 106 findings, 56 fixed, tests from 4 to 52, grade D to C.</desc>
+<style>@keyframes k1{0%,2.2%{opacity:0}3.7%,97%{opacity:1}100%{opacity:0}}.a1{animation:k1 18s infinite}@keyframes k2{0%,8.9%{opacity:0}10.4%,97%{opacity:1}100%{opacity:0}}.a2{animation:k2 18s infinite}@keyframes k3{0%,13.3%{opacity:0}14.8%,97%{opacity:1}100%{opacity:0}}.a3{animation:k3 18s infinite}@keyframes k4{0%,16.7%{opacity:0}18.2%,97%{opacity:1}100%{opacity:0}}.a4{animation:k4 18s infinite}@keyframes k5{0%,18.9%{opacity:0}20.4%,97%{opacity:1}100%{opacity:0}}.a5{animation:k5 18s infinite}@keyframes k6{0%,22.2%{opacity:0}23.7%,97%{opacity:1}100%{opacity:0}}.a6{animation:k6 18s infinite}@keyframes k7{0%,25.6%{opacity:0}27.1%,97%{opacity:1}100%{opacity:0}}.a7{animation:k7 18s infinite}@keyframes k8{0%,27.8%{opacity:0}29.3%,97%{opacity:1}100%{opacity:0}}.a8{animation:k8 18s infinite}@keyframes k9{0%,31.1%{opacity:0}32.6%,97%{opacity:1}100%{opacity:0}}.a9{animation:k9 18s infinite}@keyframes k10{0%,34.4%{opacity:0}35.9%,97%{opacity:1}100%{opacity:0}}.a10{animation:k10 18s infinite}@keyframes k11{0%,36.7%{opacity:0}38.2%,97%{opacity:1}100%{opacity:0}}.a11{animation:k11 18s infinite}@keyframes k12{0%,40.0%{opacity:0}41.5%,97%{opacity:1}100%{opacity:0}}.a12{animation:k12 18s infinite}@keyframes k13{0%,44.4%{opacity:0}45.9%,97%{opacity:1}100%{opacity:0}}.a13{animation:k13 18s infinite}@keyframes k14{0%,53.3%{opacity:0}54.8%,97%{opacity:1}100%{opacity:0}}.a14{animation:k14 18s infinite}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<rect width="1200" height="590" rx="16" fill="#0d1117"/>
+<text x="56" y="72" font-size="28" fill="#e6edf3" class="a1"><tspan fill="#7ee787">&gt;</tspan> /full-audit</text>
+<text x="56" y="112" font-size="21" class="a2"><tspan fill="#9da7b3">53 source files, 2,400 lines, 4 tests</tspan></text>
+<g font-size="19" fill="#9da7b3" class="a3"><text x="56" y="172">Input</text><text x="616" y="172">Wrong result</text><text x="906" y="172">After the fix</text></g>
+<text x="56" y="214" font-size="23" fill="#e6edf3" class="a4">PUT /api/users/&lt;id&gt; with body null</text>
+<text x="616" y="214" font-size="23" fill="#ff9b93" class="a5">HTTP 500</text>
+<text x="906" y="214" font-size="23" fill="#7ee787" class="a6">HTTP 400</text>
+<text x="56" y="260" font-size="23" fill="#e6edf3" class="a7">MAIL_USE_TLS=false</text>
+<text x="616" y="260" font-size="23" fill="#ff9b93" class="a8">turned TLS on</text>
+<text x="906" y="260" font-size="23" fill="#7ee787" class="a9">TLS off</text>
+<text x="56" y="306" font-size="23" fill="#e6edf3" class="a10">Search past the last page</text>
+<text x="616" y="306" font-size="23" fill="#ff9b93" class="a11">HTTP 500</text>
+<text x="906" y="306" font-size="23" fill="#7ee787" class="a12">empty page</text>
+<text x="56" y="376" font-size="21" fill="#e3b341" class="a13">Fix review: login redirect still open with a tab character. Sent back.</text>
+<g class="a14"><path d="M56 412H1144" stroke="#30363d"/><text x="56" y="484" font-size="54" font-weight="700" fill="#e6edf3">106</text><text x="56" y="518" font-size="19" fill="#9da7b3">findings</text><text x="326" y="484" font-size="54" font-weight="700" fill="#7ee787">56</text><text x="326" y="518" font-size="19" fill="#9da7b3">fixed</text><text x="616" y="484" font-size="54" font-weight="700" fill="#e6edf3">4 → 52</text><text x="616" y="518" font-size="19" fill="#9da7b3">tests, all green</text><text x="906" y="484" font-size="54" font-weight="700" fill="#e6edf3">D → C</text><text x="906" y="518" font-size="19" fill="#9da7b3">grade</text></g>
+<text x="56" y="560" font-size="17" fill="#9da7b3">Shortened replay of a measured run on a public Flask example app. The real run took about 1 h 45 min.</text>
+</svg>
